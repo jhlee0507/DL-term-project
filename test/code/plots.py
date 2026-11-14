@@ -84,8 +84,8 @@ def fig1(runs):
         tt, te = run["t_train"], run["t_test"]
         if tt and te:
             ax.axvspan(tt, te, color=GRID, alpha=0.6, lw=0)
-            ax.text(math.sqrt(tt * te), 0.40, f"delay\n{te - tt:,} steps", ha="center", va="center", color=INK2, fontsize=8.5)
-            ax.annotate(f"memorized\nstep {tt:,}", (tt, 0.99), (tt / 6.5, 0.74), color=INK2, fontsize=8,
+            ax.text(tt * 1.25, 0.86, f"delay: {te - tt:,} steps", ha="left", va="center", color=INK2, fontsize=8.5)
+            ax.annotate(f"memorized\nstep {tt:,}", (tt, 0.99), (tt / 9, 0.80), color=INK2, fontsize=8,
                         arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.8))
             ax.annotate(f"generalized\nstep {te:,}", (te, 0.99), (te * 1.25, 0.60), color=INK2, fontsize=8,
                         arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.8))
@@ -209,6 +209,8 @@ def fig5(runs):
         ax.set_ylabel(ylabel)
         ax.set_title(title)
         ax.legend(loc="upper left")
+    axes[1].set_yscale("log")
+    axes[1].set_ylabel("L2 norm of all weights (log)")
     axes[2].set_ylim(0, 1)
     for ax in axes:
         for t in (r["t_train"], r["t_test"]):
@@ -217,7 +219,7 @@ def fig5(runs):
     if r["t_train"] and r["t_test"]:
         axes[0].text(r["t_train"] * 1.08, 0.08, "memorized", fontsize=8, color=INK2)
         axes[0].text(r["t_test"] * 1.08, 0.08, "generalized", fontsize=8, color=INK2)
-    logx(axes[2], 10, max(step[-1], 20_000))
+    logx(axes[2], 10, BUDGET)
     fig.tight_layout()
     save(fig, "fig5_inside_the_model")
 
