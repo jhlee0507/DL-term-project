@@ -119,7 +119,7 @@ def _sweep_panel(ax, runs, values, getter, xlabel, fmt):
                 med_y.append(statistics.median(vals))
         ax.plot(med_x, med_y, color=color, label=label, zorder=2)
     ax.axhline(BUDGET, color=MUTED, lw=0.8, ls=(0, (4, 3)))
-    ax.text(len(values) - 0.55, BUDGET * 0.93, "training budget (60k steps)", ha="right", va="top", fontsize=7.5, color=MUTED)
+    ax.text((len(values) - 1) / 2, BUDGET * 1.12, "training budget (60,000 steps)", ha="center", va="bottom", fontsize=7.5, color=MUTED)
     ax.set_yscale("log")
     ax.set_ylim(80, BUDGET * 4)
     ax.set_xticks(list(xs))
@@ -137,7 +137,7 @@ def fig2(runs):
     fig, ax = plt.subplots(figsize=(6.2, 3.6))
     _sweep_panel(ax, runs, values, lambda v: select(runs, wd=v, frac=0.5),
                  "weight decay (0 = baseline)", lambda v: f"{v:g}")
-    ax.set_title("More weight decay, earlier generalization (50% of pairs for training)")
+    ax.set_title("Generalization is fastest at weight decay 2 (50% of pairs for training)")
     ax.legend(loc="lower left")
     fit = power_law_slope(runs)
     if fit:
@@ -202,15 +202,15 @@ def fig5(runs):
     axes[0].set_title("Weight decay 1: accuracy")
     axes[0].legend(loc="center left")
 
-    for ax, key, ylabel, title in ((axes[1], "weight_norm", "L2 norm of all weights", "Weight norm"),
-                                   (axes[2], "fourier", "share of power in top frequency", "Fourier concentration of first-layer weights")):
+    for ax, key, ylabel, title in ((axes[1], "weight_norm", "L2 norm", "Weight norm"),
+                                   (axes[2], "fourier", "top-frequency share", "Fourier concentration of first-layer weights")):
         ax.plot(hist(b, "step"), hist(b, key), color=MUTED, ls=(0, (4, 2)), lw=1.6, label="weight decay 0 (baseline)")
         ax.plot(step, hist(r, key), color=BLUE, label="weight decay 1")
         ax.set_ylabel(ylabel)
         ax.set_title(title)
         ax.legend(loc="upper left")
     axes[1].set_yscale("log")
-    axes[1].set_ylabel("L2 norm of all weights (log)")
+    axes[1].set_ylabel("L2 norm (log scale)")
     axes[2].set_ylim(0, 1)
     for ax in axes:
         for t in (r["t_train"], r["t_test"]):
@@ -243,8 +243,8 @@ def fig6(runs):
     axes[0].set_xlabel("L2 norm of all weights")
     axes[0].set_title("Weight norm does not predict test accuracy")
     axes[1].set_xlabel("Fourier concentration of first-layer weights")
-    axes[1].set_title("Fourier concentration does")
-    axes[0].legend(title="weight decay", loc="upper right", title_fontsize=8.5)
+    axes[1].set_title("Fourier concentration does (weight decay 10 is the exception)")
+    axes[1].legend(title="weight decay", loc="upper left", title_fontsize=8.5)
     fig.tight_layout()
     save(fig, "fig6_norm_vs_fourier")
 
@@ -297,8 +297,8 @@ def fig8(runs):
     logx(ax, 100, 30_000)
     acc_axis(ax)
     ax.set_ylabel("test accuracy")
-    ax.set_title("Weight decay matters after memorization, not before (3 seeds each)")
-    ax.legend(title="weight decay 1 is ...", loc="upper left", title_fontsize=8.5)
+    ax.set_title("Weight decay matters after memorization, not before")
+    ax.legend(title="weight decay 1 is ... (3 seeds each)", loc="upper left", title_fontsize=8.5)
     fig.tight_layout()
     save(fig, "fig8_switch_weight_decay")
 

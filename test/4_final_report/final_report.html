@@ -4,14 +4,15 @@
 <style>
  html { font-size: 9.6pt; }
  figure img.wide { width: 165mm; } figure img.mid { width: 118mm; } figure img.half { width: 100%; }
- .cols { display: flex; gap: 5mm; align-items: flex-start; } .cols > * { flex: 1; margin-top: 0; }
+ .cols { display: flex; gap: 5mm; align-items: flex-start; } .cols > * { flex: 1; margin-top: 0; min-width: 0; }
+ .cols table { font-size: 8.4pt; } .cols th, .cols td { padding: 1mm 1.2mm; }
 </style></head><body>
 
 <h1>외운 뒤에 깨닫는 신경망: weight decay와 데이터 양은 일반화 시점을 어떻게 바꾸는가</h1>
 <p class="sub">딥러닝 텀프로젝트 최종 보고서 · 주제 「Grokking: Why? When?」(★★★) · 이름: ________ · 학번: ________</p>
 
 <div class="box">
-<p><b>요약.</b> 2층 MLP에 <code>(a+b) mod 97</code>을 학습시키면, 모델은 약 350스텝 만에 학습 데이터를 전부 외우지만 test 정확도는 그보다 훨씬 뒤에 오른다. 이 간격(지연)을 weight decay 8가지, 학습 데이터 비율 7가지 조건에서 seed 3개씩 측정했다. <!--SUMMARY--></p>
+<p><b>요약.</b> 2층 MLP에 <code>(a+b) mod 97</code>을 학습시키면, 모델은 약 350스텝 만에 학습 데이터를 전부 외우지만 test 정확도는 그보다 훨씬 뒤에 오른다. 이 간격(지연)을 weight decay 8가지, 학습 데이터 비율 7가지 조건에서 seed 3개씩 측정했다. weight decay가 없으면 150,000스텝이 지나도 test 정확도가 21%에 머물렀다. weight decay 0.1~2에서는 클수록 지연이 줄었지만(28,660 → 3,570스텝) 반비례보다 완만했고, 5 이상에서는 다시 느려져 10에서는 일반화되지 않았다. 학습 데이터를 30%에서 80%로 늘리면 일반화 시점이 22,300에서 940스텝으로 당겨졌고, 20%에서는 일반화되지 않았다. 일반화가 진행되는 동안 가중치 노름은 거의 변하지 않았고, 첫 층 가중치가 주기 함수 형태로 바뀌었다. weight decay를 암기가 끝난 뒤에만 켜도 결과가 같았다.</p>
 </div>
 
 <h2>1. 서론</h2>
@@ -55,7 +56,97 @@
  <li><b>푸리에 집중도</b>: 은닉 뉴런 하나는 a의 값 97가지 각각에 연결된 가중치 97개를 가진다. 이 97개를 a에 대한 신호로 보고 푸리에 변환하면, 뉴런이 cos(2πka/97) 같은 주기 함수를 계산할 때 한 주파수 k에 값이 몰린다. 뉴런별로 가장 큰 주파수 하나가 차지하는 비중을 구해 평균한 값이다. 무작위 가중치는 약 0.1, 완전한 주기 함수는 1이다.</li>
 </ul>
 
-<!--RESULTS-->
+<h2>5. 실험 및 분석</h2>
+
+<h3>5.1 기준 모델은 외우기만 하고, weight decay를 준 모델은 뒤늦게 일반화한다</h3>
+<figure><img class="wide" src="../figures/fig1_baseline_vs_weight_decay.png">
+<figcaption><b>그림 1.</b> 데이터 50%, seed 0. 왼쪽은 기준 모델(weight decay 0), 오른쪽은 weight decay 1. 회색 구간이 암기 시점과 일반화 시점 사이의 지연이다.</figcaption></figure>
+<p>두 모델 모두 약 350스텝에 train 정확도 99%를 넘는다. 이 시점의 test 정확도는 찍는 수준(1%)보다도 낮다. weight decay 1인 모델은 그 뒤로도 train 정확도에 아무 변화가 없는 채 6,250스텝에 test 정확도 99%에 도달한다. 지연은 5,880스텝으로, 외우는 데 걸린 시간의 약 16배다. 기준 모델은 60,000스텝에서 test 정확도가 21%였다. 같은 모델을 150,000스텝까지 학습해도 20.9%였고, 60,000스텝 이후로는 18~24% 사이를 오르내릴 뿐 더 오르지 않았다.</p>
+<p>참고 논문 [1]의 Transformer 곡선은 test 정확도가 계단처럼 갑자기 오르지만, 이 MLP에서는 수천 스텝에 걸쳐 S자 모양으로 오른다. 로그 축에서 급해 보일 뿐이다. "갑자기"보다는 "뒤늦게"가 이 실험의 결과에 맞는 표현이다.</p>
+
+<h3>5.2 실험 A: weight decay는 2 근처에서 가장 효과적이다</h3>
+<div class="cols">
+<figure style="flex:1.6"><img class="half" src="../figures/fig2_weight_decay_sweep.png">
+<figcaption><b>그림 2.</b> weight decay별 암기 시점(주황)과 일반화 시점(파랑). 점은 seed 하나, 선은 seed 3개의 중앙값. 세모는 60,000스텝 안에 일반화되지 않은 조건.</figcaption></figure>
+<div>
+<table>
+ <tr><th class="num">weight decay</th><th class="num">암기</th><th class="num">일반화</th><th class="num">지연</th><th class="num">종료 시 test</th></tr>
+ <tr><td class="num">0 (기준)</td><td class="num">330</td><td class="num">미도달</td><td class="num">–</td><td class="num">22.4%</td></tr>
+ <tr><td class="num">0.1</td><td class="num">340</td><td class="num">29,000</td><td class="num">28,660</td><td class="num">99.8%</td></tr>
+ <tr><td class="num">0.2</td><td class="num">340</td><td class="num">18,500</td><td class="num">18,160</td><td class="num">99.9%</td></tr>
+ <tr><td class="num">0.5</td><td class="num">350</td><td class="num">9,100</td><td class="num">8,750</td><td class="num">99.8%</td></tr>
+ <tr><td class="num">1</td><td class="num">370</td><td class="num">6,150</td><td class="num">5,770</td><td class="num">99.9%</td></tr>
+ <tr><td class="num">2</td><td class="num">410</td><td class="num">3,980</td><td class="num">3,570</td><td class="num">99.9%</td></tr>
+ <tr><td class="num">5</td><td class="num">630</td><td class="num">8,200</td><td class="num">7,510</td><td class="num">99.7%</td></tr>
+ <tr><td class="num">10</td><td class="num">13,600</td><td class="num">미도달</td><td class="num">–</td><td class="num">88.4%</td></tr>
+</table>
+<p class="small"><b>표 1.</b> 데이터 50%. 스텝 수는 seed 3개의 중앙값, 정확도는 평균. 미도달은 seed 3개 모두 60,000스텝 안에 test 99%를 넘지 못한 경우.</p>
+</div>
+</div>
+<p><b>0.1에서 2까지는 클수록 빠르다.</b> weight decay를 20배 키우는 동안 지연은 28,660에서 3,570스텝으로 8배 줄었다. 로그-로그 직선으로 맞추면 기울기가 −0.70이다. 제안서에서 예상한 반비례(기울기 −1)보다 완만하다. weight decay를 두 배로 해도 지연은 절반이 아니라 약 0.6배가 된다.</p>
+<p><b>5 이상에서는 다시 느려진다.</b> weight decay 5는 일반화하지만 2보다 두 배 늦다. 10에서는 암기부터 13,600스텝으로 늦어지고, train 정확도도 99.3~99.7%에 머물며, test 정확도는 88% 근처에서 멈춘다. weight decay 10은 매 스텝 가중치를 1%씩 줄이는데, 이것이 손실을 줄이려는 갱신보다 세서 가중치 노름이 25에서 더 커지지 못한다(weight decay 1에서는 108). 정규화가 너무 강해 학습 데이터조차 다 맞히지 못하는 과소적합이다.</p>
+<p><b>seed에 따른 차이는 작다.</b> 일반화한 모든 조건에서 seed 간 일반화 시점의 최대·최소 차이는 중앙값의 14% 이내였다. 위 경향은 seed 하나의 우연이 아니다.</p>
+
+<h3>5.3 실험 B: 데이터가 줄면 일반화가 급격히 늦어지고, 20%에서는 일어나지 않는다</h3>
+<div class="cols">
+<figure style="flex:1.6"><img class="half" src="../figures/fig4_train_fraction_sweep.png">
+<figcaption><b>그림 3.</b> 학습 데이터 비율별 암기 시점과 일반화 시점(weight decay 1). 표기는 그림 2와 같다.</figcaption></figure>
+<div>
+<table>
+ <tr><th class="num">비율 (train 수)</th><th class="num">암기</th><th class="num">일반화</th><th class="num">종료 시 test</th></tr>
+ <tr><td class="num">20% (1,882)</td><td class="num">240</td><td class="num">미도달</td><td class="num">2.7%</td></tr>
+ <tr><td class="num">30% (2,823)</td><td class="num">300</td><td class="num">22,300</td><td class="num">99.9%</td></tr>
+ <tr><td class="num">40% (3,764)</td><td class="num">350</td><td class="num">10,700</td><td class="num">99.9%</td></tr>
+ <tr><td class="num">50% (4,704)</td><td class="num">370</td><td class="num">6,150</td><td class="num">99.9%</td></tr>
+ <tr><td class="num">60% (5,645)</td><td class="num">360</td><td class="num">2,500</td><td class="num">99.9%</td></tr>
+ <tr><td class="num">70% (6,586)</td><td class="num">330</td><td class="num">1,510</td><td class="num">99.8%</td></tr>
+ <tr><td class="num">80% (7,527)</td><td class="num">300</td><td class="num">940</td><td class="num">100.0%</td></tr>
+</table>
+<p class="small"><b>표 2.</b> weight decay 1. 스텝 수는 seed 3개의 중앙값, 정확도는 평균.</p>
+</div>
+</div>
+<p>암기 시점은 데이터 양과 거의 무관하게 240~370스텝이다. 일반화 시점은 데이터가 10%p 늘 때마다 대략 절반으로 줄어, 30%의 22,300스텝이 80%에서는 940스텝이 된다. 80%에서는 지연이 640스텝뿐이라 암기와 일반화가 거의 이어져 보인다. 데이터가 많으면 grokking이라는 현상 자체가 눈에 띄지 않는다는 뜻이다.</p>
+<p>20%에서는 seed 3개 모두 60,000스텝이 지나도 test 정확도가 2~3%였다. 일반화가 가능한 최소 비율은 20%와 30% 사이에 있다. 다만 이것은 60,000스텝 안에서의 결과이고, 더 오래 학습하면 일반화되는지는 확인하지 못했다.</p>
+
+<h3>5.4 왜: 일반화 구간에서 줄어드는 것은 노름이 아니고, 늘어나는 것은 주기성이다</h3>
+<p>제안서에서는 [3, 4]를 근거로 일반화 구간에서 가중치 노름이 줄어들 것이라 예상했다. 결과는 달랐다. weight decay 1에서 가중치 노름은 암기 시점 93, 학습 종료 시점 108로 오히려 조금 늘었다. 그림 4의 왼쪽을 보면 test 정확도가 0%에서 100%로 오르는 동안 노름은 거의 수직선, 즉 제자리다. 그리고 그 제자리 값은 weight decay마다 다르다(0.1은 약 150, 2는 약 90). 노름 값만으로는 모델이 일반화했는지 알 수 없다.</p>
+<figure><img class="wide" src="../figures/fig6_norm_vs_fourier.png">
+<figcaption><b>그림 4.</b> 암기 이후 구간에서 test 정확도를 가중치 노름(왼쪽)과 푸리에 집중도(오른쪽)에 대해 그린 것. weight decay 5가지 × seed 3개의 학습 경로다.</figcaption></figure>
+<p>반면 푸리에 집중도에 대해 그리면(오른쪽), weight decay 0.1~2의 열두 개 학습 경로가 거의 한 곡선 위에 놓인다. weight decay가 달라 속도는 7배 넘게 차이 나지만, 집중도가 0.4를 넘으면 test 정확도가 오르기 시작하고 0.8에 이르면 100%가 되는 것은 같다. 일반화의 진행 정도를 정하는 것은 첫 층 가중치가 얼마나 주기 함수에 가까워졌는가이다.</p>
+<figure><img class="wide" src="../figures/fig7_fourier_snapshots.png">
+<figcaption><b>그림 5.</b> 은닉 뉴런 256개(세로) 각각의 입력 가중치를 푸리에 변환한 것(가로는 주파수). weight decay 1, 데이터 50%. 색이 진할수록 그 뉴런의 가중치가 한 주파수에 몰려 있다.</figcaption></figure>
+<p>그림 5는 이 변화를 뉴런 단위로 보여 준다. 학습 전에는 모든 주파수가 고르게 섞여 있다. 암기 직후(400스텝)에는 일부 뉴런에 희미한 줄이 생긴다. 일반화가 끝나면 거의 모든 뉴런이 주파수 하나만 쓴다. 주기 함수가 일반화에 유리한 이유는 [2, 3]에 설명되어 있다. cos(2πk(a+b)/97)은 a와 b 각각의 cos, sin의 곱으로 풀어 쓸 수 있고, 이 값은 a+b를 97로 나눈 나머지에만 의존한다. 가중치가 이런 형태가 되면 학습 때 본 적 없는 (a, b) 쌍에도 같은 계산이 그대로 적용된다. 외운 해에는 이런 구조가 없다.</p>
+<p>기준 모델과 비교하면 weight decay의 역할이 드러난다. 기준 모델의 가중치 노름은 60,000스텝에 1,148, 150,000스텝에 2,105까지 계속 커진다. 푸리에 집중도는 0.49에서 멈춘다. train 손실이 이미 0에 가까우므로, 기준 모델은 외운 해의 가중치를 통째로 키우는 방향으로만 움직이는 것으로 보인다. weight decay는 노름이 커지지 못하게 붙잡아 두고, 그 제약 아래에서 손실을 더 줄이려면 가중치의 배치를 바꿔야 한다. 이 실험의 결과로 보면 weight decay는 "노름을 줄여서"가 아니라 "노름을 키우는 쉬운 길을 막아서" 일반화를 일으킨다.</p>
+
+<h3>5.5 실험 C: weight decay는 암기 이후에 필요하다</h3>
+<div class="cols">
+<figure style="flex:1.6"><img class="half" src="../figures/fig8_switch_weight_decay.png">
+<figcaption><b>그림 6.</b> weight decay 1을 계속 켠 경우, 1,000스텝에 끈 경우, 1,000스텝부터 켠 경우의 test 정확도. 조건마다 seed 3개.</figcaption></figure>
+<div>
+<p>5.4의 설명이 맞다면 weight decay는 암기가 끝난 뒤에 일을 하는 것이다. 이를 확인하려고 암기가 끝난 1,000스텝에서 weight decay를 켜거나 껐다.</p>
+<ul>
+ <li><b>1,000스텝부터 켬.</b> 일반화 시점이 6,000스텝(seed별 5,500~6,200)으로, 처음부터 켠 경우의 6,150스텝과 같다. 암기하는 동안의 weight decay는 없어도 된다.</li>
+ <li><b>1,000스텝에 끔.</b> 30,000스텝이 지나도 test 정확도가 41~56%에서 멈춘다. 가중치 노름은 다시 커져 207이 된다.</li>
+</ul>
+<p>끈 경우에도 같은 시점의 기준 모델(8~13%)보다는 높다. 처음 1,000스텝 동안 생긴 주기 구조가 남아 있기 때문으로 보인다.</p>
+</div>
+</div>
+
+<h3>5.6 실패 사례와 한계</h3>
+<table>
+ <tr><th style="width:24%">실패한 것</th><th>이유</th></tr>
+ <tr><td>weight decay 10: train 99.5%, test 88%에서 정체</td><td>가중치 감소가 손실 기울기보다 세서 노름이 25에 묶인다. 푸리에 집중도는 0.87로 높아 구조는 생겼지만, 그림 4 오른쪽에서 이 조건만 곡선에서 벗어난다. 가중치가 작아 정답과 오답의 점수 차이를 충분히 벌리지 못하는 것으로 해석했다.</td></tr>
+ <tr><td>데이터 20%: test 2~3%</td><td>푸리에 집중도가 0.40에서 멈춘다. 1,882쌍은 a 하나당 b가 평균 19개뿐이라, 주기 구조를 정하기에는 예시가 부족하고 외우는 쪽이 계속 유리한 것으로 보인다. 60,000스텝 제한의 결과일 가능성은 남아 있다.</td></tr>
+ <tr><td>예상 "지연은 weight decay에 반비례"</td><td>실제 기울기는 −0.70이고, 2를 넘으면 방향이 뒤집힌다. weight decay가 커지면 암기 단계도 방해받기 때문이다(암기 시점 340 → 630 → 13,600).</td></tr>
+ <tr><td>예상 "일반화 때 노름이 줄어든다"</td><td>5.4와 같다. 줄어들지 않고 일정하게 유지된다. [3, 4]는 Transformer나 큰 초기값 조건의 결과라서 이 설정에 그대로 적용되지 않은 것으로 보인다.</td></tr>
+ <tr><td>첫 구현의 학습 속도</td><td>one-hot 입력을 행렬 곱으로 계산하니 스텝당 약 25ms가 걸려 전체 실험이 불가능했다. 가중치 행을 직접 골라 더하는 방식으로 바꿔 약 절반으로 줄였다(출력이 같음을 확인).</td></tr>
+</table>
+<p><b>한계.</b> 모델 구조 하나, 학습률 하나, 97이라는 수 하나에서만 실험했다. 푸리에 집중도와 test 정확도는 함께 움직였지만, 주기 구조가 일반화의 원인임을 직접 증명한 것은 아니다. 인과를 확인한 것은 실험 C의 "암기 이후의 weight decay가 필요하다"까지다. "미도달"은 모두 정해진 스텝 수 안에서의 결과다.</p>
+
+<h2>6. 결론</h2>
+<p><b>배운 것.</b> 첫째, train 정확도 100%가 학습의 끝이 아닐 수 있다. 같은 train 정확도 100%인 모델이 test에서는 1%일 수도 100%일 수도 있고, 그 차이는 손실 곡선이 아니라 가중치의 구조에 있었다. 둘째, weight decay의 효과는 "클수록 좋다"가 아니라 가운데에 최적값이 있다. 너무 작으면 일반화가 늦고(0이면 150,000스텝에도 21%), 너무 크면 외우는 것조차 못 한다. 셋째, 데이터 양의 효과가 가장 컸다. 데이터 비율이 30%에서 80%로 늘 때 일반화 시점은 24배 빨라졌고, weight decay를 0.1에서 2로 20배 키웠을 때의 7배보다 크다. 넷째, 문헌의 설명을 그대로 믿고 세운 예상 두 개가 틀렸다. 직접 측정하지 않았다면 "weight decay가 노름을 줄여서 일반화한다"고 썼을 것이다.</p>
+<p><b>다음에 해볼 것.</b> ① 데이터 비율 20~30% 사이를 촘촘히 나누고 더 오래 학습해, 최소 비율이 정말 있는지 지연이 길어질 뿐인지 가린다. ② 학습률을 바꿔, 지연을 정하는 것이 weight decay인지 학습률과 weight decay의 곱인지 확인한다. ③ 초기 가중치 크기를 바꿔 [4]의 주장(큰 초기값이 지연의 원인)을 이 MLP에서 검증한다. 코드에 <code>init_scale</code> 옵션은 만들어 두었다. ④ 뺄셈, 곱셈 같은 다른 연산과 Transformer에서도 푸리에 집중도와 test 정확도가 같은 곡선을 그리는지 본다.</p>
+
 
 <h2>참고 자료</h2>
 <ol class="refs">
@@ -65,5 +156,39 @@
  <li>Z. Liu, E. J. Michaud, M. Tegmark, "Omnigrok: Grokking Beyond Algorithmic Data", ICLR 2023.</li>
 </ol>
 
-<!--APPENDIX-->
+<div class="pagebreak"></div>
+<h2>부록 A. AI 사용 기록</h2>
+<div class="box"><p><b>이 문서는 AI가 작성한 시험용 초안이다.</b> 과제 규정 6번은 보고서 본문, 특히 결과 분석과 결론을 자기 말로 쓰고, 실험을 직접 돌리고, 발표 때 직접 설명할 수 있어야 한다고 정한다. 이 저장소의 <code>test</code> 폴더는 프로젝트 전 과정을 AI에게 맡겨 본 결과물이므로, 제출하려면 실험을 직접 다시 돌리고 본문을 직접 다시 써야 한다.</p></div>
+<table>
+ <tr><th style="width:22%">도구</th><th>사용한 곳</th></tr>
+ <tr><td>Claude Code (Anthropic)</td><td>주제 선정, 실험 설계, 모든 코드 작성(<code>code/</code>), 실험 50회 실행(클라우드 컨테이너의 CPU 4코어, 누적 약 8 CPU-시간), 그래프 작성, 제안서·중간점검·포스터·최종 보고서의 본문 작성과 서식.</td></tr>
+</table>
+<p><b>주요 프롬프트</b> (입력한 그대로)</p>
+<ol>
+ <li>(과제 안내 xlsx 첨부) "현재 다음과 같은 텀 프로젝트가 주어졌다. 현 저장소는 이 텀 프로젝트를 진행할 저장소이다. 일단 먼저 주제를 선정하려고 하는데, 어떤 주제가 좋을까?"</li>
+ <li>"1. 이 repository에 test 폴더를 만들고 그 내부에서 너가 직접 이 텀프로젝트 6주차까지의 과정을 전부 다 진행해라. 주제 선정부터 최종보고서, 코드까지. 2. 모든 작업은 test 폴더 내부에만 있어야 한다. 3. 나에게 방향성 및 질문을 할 필요가 없다. 작업 시작."</li>
+</ol>
+<p>이 두 프롬프트 외의 지시는 없었다. 질문 선정, 조건 값, 추가 실험 C, 분석과 결론은 모두 AI가 정했다.</p>
+
+<h2>부록 B. 참고한 코드의 출처</h2>
+<ul>
+ <li>다른 사람의 코드나 공개 저장소의 코드를 가져다 쓰지 않았다. 모든 코드는 PyTorch, NumPy, Matplotlib의 공개 API만으로 새로 작성했다.</li>
+ <li>과제 설정(모듈러 덧셈, 일부 쌍만 학습)은 [1], MLP와 one-hot 입력 구조는 [2], 가중치의 푸리에 분석이라는 아이디어는 [2, 3]에서 가져왔다. 코드는 참고하지 않았다.</li>
+ <li>참고 자료 [1]~[4]의 서지 정보는 실험 환경에서 arXiv에 접속할 수 없어 온라인으로 대조하지 못했다. 제출 전에 확인이 필요하다.</li>
+ <li>문서는 HTML로 작성해 Chromium(Playwright)으로 PDF로 변환했다(<code>docs/build_pdfs.js</code>).</li>
+</ul>
+
+<h2>부록 C. 보충 그림</h2>
+<div class="cols">
+<figure><img class="half" src="../figures/fig5_inside_the_model.png">
+<figcaption><b>그림 C1.</b> weight decay 1(seed 0)의 정확도, 가중치 노름, 푸리에 집중도를 같은 가로축에 그린 것. 점선은 기준 모델.</figcaption></figure>
+<div>
+<figure><img class="half" src="../figures/fig3_test_curves_by_weight_decay.png">
+<figcaption><b>그림 C2.</b> weight decay별 test 정확도 곡선(seed 0).</figcaption></figure>
+<figure><img class="half" src="../figures/fig9_long_baseline.png">
+<figcaption><b>그림 C3.</b> 기준 모델을 150,000스텝까지 학습한 결과.</figcaption></figure>
+</div>
+</div>
+<p class="small">실행 방법과 전체 결과 표(<code>results/summary_runs.csv</code>, <code>results/summary_conditions.csv</code>)는 <code>README.md</code>에 있다.</p>
+
 </body></html>

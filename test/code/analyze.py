@@ -81,18 +81,27 @@ def condition_table(runs) -> list[dict]:
 
 
 def power_law_slope(runs, frac=0.5):
-    """Fit log(delay) = slope * log(wd) + c over the conditions where every seed generalized."""
+    """Fit log(delay) = slope * log(wd) + c.
+
+    Only the range where more weight decay still helps is used: from the
+    smallest non-zero weight decay up to the one with the shortest median
+    delay. Conditions where a seed did not generalize are left out.
+    """
     import numpy as np
 
-    xs, ys, used = [], [], []
+    per_wd = {}
     for wd in sorted({r["config"]["weight_decay"] for r in select(runs, "sweep", frac=frac)}):
         rs = select(runs, "sweep", wd, frac)
         if wd > 0 and rs and all(r["delay"] is not None for r in rs):
-            used.append(wd)
-            xs += [math.log(wd)] * len(rs)
-            ys += [math.log(r["delay"]) for r in rs]
+            per_wd[wd] = [r["delay"] for r in rs]
+    if len(per_wd) < 2:
+        return None
+    best = min(per_wd, key=lambda wd: statistics.median(per_wd[wd]))
+    used = [wd for wd in per_wd if wd <= best]
     if len(used) < 2:
         return None
+    xs = [math.log(wd) for wd in used for _ in per_wd[wd]]
+    ys = [math.log(d) for wd in used for d in per_wd[wd]]
     slope, intercept = np.polyfit(xs, ys, 1)
     return {"slope": float(slope), "intercept": float(intercept), "wd_values": used}
 
