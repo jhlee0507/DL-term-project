@@ -1,6 +1,6 @@
 """Run every experiment of the project and store one JSON file per run.
 
-    python run_experiments.py                 # everything (about 1.5 h on 4 CPU cores)
+    python run_experiments.py                 # everything (about 2 h on 4 CPU cores)
     python run_experiments.py wd_sweep        # only one group
     python run_experiments.py --workers 2
 
@@ -65,7 +65,7 @@ def build_groups() -> dict[str, list[tuple[str, dict]]]:
     # The baseline trained much longer: does it ever generalize without weight decay?
     groups["long_baseline"] = [
         (run_name(0.0, BASE_FRAC, 0, "_long"),
-         dict(weight_decay=0.0, train_frac=BASE_FRAC, seed=0, max_steps=200_000))
+         dict(weight_decay=0.0, train_frac=BASE_FRAC, seed=0, max_steps=150_000))
     ]
     return groups
 

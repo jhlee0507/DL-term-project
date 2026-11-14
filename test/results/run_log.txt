@@ -1,0 +1,14 @@
+50 runs
+/home/user/DL-term-project/test/code/grokking.py:91: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  return math.sqrt(sum(float((prm ** 2).sum()) for prm in model.parameters()))
+/home/user/DL-term-project/test/code/grokking.py:91: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  return math.sqrt(sum(float((prm ** 2).sum()) for prm in model.parameters()))
+/home/user/DL-term-project/test/code/grokking.py:91: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  return math.sqrt(sum(float((prm ** 2).sum()) for prm in model.parameters()))
+/home/user/DL-term-project/test/code/grokking.py:91: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  return math.sqrt(sum(float((prm ** 2).sum()) for prm in model.parameters()))
+[1/50] wd0.5_frac0.5_seed0: t_train=350 t_test=9100 final_test=0.997 (280.8s)

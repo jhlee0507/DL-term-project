@@ -30,7 +30,7 @@ def load_runs() -> list[dict]:
             group = "wd_off_after"
         elif c["decay_from_step"] > 0:
             group = "wd_on_after"
-        elif c["max_steps"] > 60_000:
+        elif c["max_steps"] > 60_000:  # the 150k-step baseline
             group = "long_baseline"
         else:
             group = "sweep"
