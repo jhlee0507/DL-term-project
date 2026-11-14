@@ -23,3 +23,5 @@ Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pyto
 [10/50] wd0.2_frac0.5_seed1: t_train=340 t_test=18500 final_test=0.999 (738.4s)
 [11/50] wd10_frac0.5_seed0: t_train=13600 t_test=None final_test=0.878 (1743.3s)
 [12/50] wd0.5_frac0.5_seed1: t_train=360 t_test=8950 final_test=0.999 (370.2s)
+[13/50] wd1_frac0.5_seed1: t_train=380 t_test=6150 final_test=0.998 (216.1s)
+[14/50] wd2_frac0.5_seed1: t_train=430 t_test=3660 final_test=0.999 (176.7s)

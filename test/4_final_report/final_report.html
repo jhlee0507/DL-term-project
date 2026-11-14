@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>최종 보고서 - Grokking</title>
+<link rel="stylesheet" href="../docs/style.css">
+<style>
+ html { font-size: 9.6pt; }
+ figure img.wide { width: 165mm; } figure img.mid { width: 118mm; } figure img.half { width: 100%; }
+ .cols { display: flex; gap: 5mm; align-items: flex-start; } .cols > * { flex: 1; margin-top: 0; }
+</style></head><body>
+
+<h1>외운 뒤에 깨닫는 신경망: weight decay와 데이터 양은 일반화 시점을 어떻게 바꾸는가</h1>
+<p class="sub">딥러닝 텀프로젝트 최종 보고서 · 주제 「Grokking: Why? When?」(★★★) · 이름: ________ · 학번: ________</p>
+
+<div class="box">
+<p><b>요약.</b> 2층 MLP에 <code>(a+b) mod 97</code>을 학습시키면, 모델은 약 350스텝 만에 학습 데이터를 전부 외우지만 test 정확도는 그보다 훨씬 뒤에 오른다. 이 간격(지연)을 weight decay 8가지, 학습 데이터 비율 7가지 조건에서 seed 3개씩 측정했다. <!--SUMMARY--></p>
+</div>
+
+<h2>1. 서론</h2>
+<p>수업에서는 train 정확도가 100%인데 test 정확도가 낮으면 과적합이고, 거기서 학습을 멈추는 것이 좋다고 배웠다. Grokking은 이 상식과 어긋나 보이는 현상이다. 모델이 학습 데이터를 다 외운 뒤에도 계속 학습시키면, 한참 뒤에 test 정확도가 100% 가까이 올라간다 [1]. 손실이 이미 0에 가까운데 무엇이 모델을 바꾸는지, 그 시점이 무엇으로 정해지는지가 궁금했다.</p>
+<p>이 보고서는 두 가지 질문에 답한다.</p>
+<ul>
+ <li><b>질문 1.</b> weight decay를 키우면 암기와 일반화 사이의 지연은 얼마나, 어떤 규칙으로 줄어드는가? weight decay가 없으면 일반화는 일어나지 않는가?</li>
+ <li><b>질문 2.</b> 학습 데이터 비율을 줄이면 지연은 어떻게 변하는가? 일반화가 불가능해지는 최소 비율이 있는가?</li>
+</ul>
+<p>그리고 측정 결과를 설명하기 위해, 일반화가 일어나는 동안 모델 내부에서 무엇이 바뀌는지를 가중치 노름과 첫 층 가중치의 주기성으로 추적했다.</p>
+
+<h2>2. 관련 자료</h2>
+<p>Power 외 [1]는 작은 Transformer로 모듈러 연산을 학습시켜 grokking을 처음 보고했고, 학습 데이터 비율이 낮을수록 일반화가 늦어지며 weight decay가 가장 효과적인 처방임을 보였다. Gromov [2]는 2층 MLP에서도 같은 현상이 나타나고, 일반화된 모델의 가중치가 주기 함수 형태임을 보였다. Nanda 외 [3]는 Transformer가 삼각함수 항등식을 이용한 알고리즘을 학습한다는 것을 분해해 보였고, weight decay가 암기 회로를 지우고 일반화 회로만 남긴다고 설명했다. Liu 외 [4]는 가중치 노름이 큰 상태에서 학습을 시작하는 것이 지연의 원인이라고 주장했다.</p>
+<p>이 프로젝트가 참고 자료와 다른 점은 세 가지다.</p>
+<ul>
+ <li><b>모델.</b> [1]의 Transformer 대신 수업에서 배운 2층 MLP만 쓴다. 구조는 [2]와 비슷하지만, [2]의 제곱 활성화 함수와 MSE 손실 대신 ReLU와 cross-entropy를 쓴다.</li>
+ <li><b>측정.</b> 곡선을 보여 주는 데서 그치지 않고 지연을 숫자로 정의해, weight decay에 대한 변화율을 seed 3개로 측정한다.</li>
+ <li><b>개입 실험.</b> 학습 도중 weight decay를 켜거나 끄는 실험으로 "weight decay가 언제 필요한가"를 직접 확인한다. 또 [3, 4]가 강조한 가중치 노름과, [2, 3]이 강조한 주기성 가운데 어느 쪽이 test 정확도와 함께 움직이는지 비교한다.</li>
+</ul>
+
+<h2>3. 데이터</h2>
+<p><b>출처와 크기.</b> 외부 데이터는 쓰지 않았다. 0부터 96까지의 정수 두 개로 만들 수 있는 모든 쌍 (a, b) 9,409개(97×97)를 코드로 생성했고, 정답은 (a+b) mod 97이다. 정답의 종류가 97가지이므로 찍어서 맞힐 확률은 약 1%이다.</p>
+<p><b>전처리.</b> a와 b를 각각 97차원 one-hot 벡터로 바꿔 이어 붙인 194차원 벡터가 입력이다. 정규화나 증강은 없다.</p>
+<p><b>분할.</b> 9,409쌍을 무작위로 섞어 정해진 비율만큼을 train으로, 나머지 전부를 test로 쓴다. 비율 50%이면 train 4,704쌍, test 4,705쌍이다. 분할은 seed마다 다르다. test 쌍은 학습 중 한 번도 보지 않은 (a, b) 조합이므로, test 정확도가 높다는 것은 덧셈 규칙 자체를 익혔다는 뜻이다.</p>
+
+<h2>4. 방법</h2>
+<p><b>모델.</b> Linear(194→256) → ReLU → Linear(256→97)인 2층 MLP이다. 파라미터는 74,849개로, train 데이터(4,704쌍)보다 약 16배 많다. 초기화는 PyTorch의 nn.Linear 기본값이다.</p>
+<p><b>학습.</b> AdamW, 학습률 0.001, full-batch(매 스텝 train 전체 사용), cross-entropy 손실. AdamW의 weight decay는 매 스텝 모든 가중치에 (1 − 학습률 × weight decay)를 곱하는 방식이다. weight decay 1이면 스텝마다 가중치가 0.1%씩 줄어든다.</p>
+<p><b>비교 대상(baseline).</b> weight decay 0인 같은 모델이다. 정규화가 전혀 없는 Adam 학습과 같다.</p>
+<table>
+ <tr><th style="width:21%">실험</th><th style="width:40%">바꾸는 것</th><th>고정하는 것</th></tr>
+ <tr><td>A. weight decay</td><td>0(기준), 0.1, 0.2, 0.5, 1, 2, 5, 10</td><td>데이터 비율 50%</td></tr>
+ <tr><td>B. 데이터 비율</td><td>20, 30, 40, 50, 60, 70, 80%</td><td>weight decay 1</td></tr>
+ <tr><td>C. 켜고 끄기</td><td>weight decay 1을 ① 계속 켬 ② 1,000스텝에 끔 ③ 1,000스텝부터 켬</td><td>데이터 비율 50%, 최대 30,000스텝</td></tr>
+</table>
+<p>실험 A와 B는 조건마다 seed 3개(데이터 분할과 초기값이 함께 바뀜), 최대 60,000스텝이다. 실험 C는 중간점검 이후 추가했다. 이와 별도로 기준 모델 하나를 150,000스텝까지 학습했다. 전체 학습 횟수는 50회이다.</p>
+<p><b>측정값.</b> 정확도는 처음 1,000스텝은 10스텝마다, 그 뒤로는 스텝 수의 약 1% 간격으로 기록했다.</p>
+<ul>
+ <li><b>암기 시점</b>: train 정확도가 처음 99% 이상이 된 스텝. <b>일반화 시점</b>: test 정확도가 처음 99% 이상이 된 스텝. <b>지연</b>: 두 시점의 차이. 제한 스텝 안에 test 99%에 못 미치면 "미도달"로 적는다.</li>
+ <li><b>가중치 노름</b>: 모든 가중치와 편향을 한 벡터로 본 L2 노름.</li>
+ <li><b>푸리에 집중도</b>: 은닉 뉴런 하나는 a의 값 97가지 각각에 연결된 가중치 97개를 가진다. 이 97개를 a에 대한 신호로 보고 푸리에 변환하면, 뉴런이 cos(2πka/97) 같은 주기 함수를 계산할 때 한 주파수 k에 값이 몰린다. 뉴런별로 가장 큰 주파수 하나가 차지하는 비중을 구해 평균한 값이다. 무작위 가중치는 약 0.1, 완전한 주기 함수는 1이다.</li>
+</ul>
+
+<!--RESULTS-->
+
+<h2>참고 자료</h2>
+<ol class="refs">
+ <li>A. Power, Y. Burda, H. Edwards, I. Babuschkin, V. Misra, "Grokking: Generalization Beyond Overfitting on Small Algorithmic Datasets", arXiv:2201.02177, 2022.</li>
+ <li>A. Gromov, "Grokking modular arithmetic", arXiv:2301.02679, 2023.</li>
+ <li>N. Nanda, L. Chan, T. Lieberum, J. Smith, J. Steinhardt, "Progress measures for grokking via mechanistic interpretability", ICLR 2023.</li>
+ <li>Z. Liu, E. J. Michaud, M. Tegmark, "Omnigrok: Grokking Beyond Algorithmic Data", ICLR 2023.</li>
+</ol>
+
+<!--APPENDIX-->
+</body></html>
