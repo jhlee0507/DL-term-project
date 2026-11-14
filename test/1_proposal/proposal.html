@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>제안서 - Grokking</title>
+<link rel="stylesheet" href="../docs/style.css">
+<style> @page { margin: 11mm 16mm; } html { font-size: 9pt; } h1 { font-size: 14pt; } body { line-height: 1.4; } .sub { margin-bottom: 2mm; padding-bottom: 2mm; } th, td { padding: 0.9mm 2mm; } h2 { margin-top: 2.8mm; } table { margin: 1mm 0 2mm; } </style></head><body>
+
+<h1>제안서: weight decay와 데이터 양은 뒤늦은 일반화를 얼마나 앞당기는가</h1>
+<p class="sub">딥러닝 텀프로젝트 · 주제 「Grokking: Why? When?」(★★★) · 이름: ________ · 학번: ________</p>
+
+<h2>1. 주제와 탐구 질문</h2>
+<p>Grokking은 모델이 학습 데이터를 먼저 전부 외우고, 한참 뒤에야 test 정확도가 올라가는 현상이다 [1]. 이 프로젝트는 수업에서 배운 2층 MLP로 <code>(a+b) mod 97</code> 문제를 학습시켜 이 현상을 재현하고, "외운 시점"과 "일반화된 시점" 사이의 간격(이하 <b>지연</b>)이 무엇에 의해 정해지는지 측정한다. 도전 과제이므로 안내문의 권고대로 질문을 두 개로 제한한다.</p>
+<ul>
+  <li><b>질문 1.</b> weight decay를 키우면 지연은 얼마나, 어떤 규칙으로 줄어드는가? weight decay가 없으면 일반화는 아예 일어나지 않는가?</li>
+  <li><b>질문 2.</b> 학습 데이터 비율을 줄이면 지연은 어떻게 변하는가? 일반화가 불가능해지는 최소 비율이 있는가?</li>
+</ul>
+
+<h2>2. 데이터, 모델, 비교 기준</h2>
+<table>
+  <tr><th style="width:22%">항목</th><th>내용</th></tr>
+  <tr><td>데이터</td><td>0~96 사이의 두 정수 (a, b)로 만들 수 있는 9,409쌍 전체. 정답은 (a+b) mod 97. 직접 생성하며, 무작위로 train/test로 나눈다.</td></tr>
+  <tr><td>입력 표현</td><td>a와 b를 각각 one-hot(97차원)으로 바꿔 이어 붙인 194차원 벡터.</td></tr>
+  <tr><td>모델</td><td>2층 MLP: Linear(194→256) → ReLU → Linear(256→97). 참고 논문 [1]은 Transformer를 썼지만, MLP로도 같은 현상이 보고되어 있다 [2].</td></tr>
+  <tr><td>학습</td><td>AdamW, 학습률 0.001, full-batch, cross-entropy 손실.</td></tr>
+  <tr><td>비교 기준(baseline)</td><td>weight decay = 0인 같은 모델(정규화가 전혀 없는 Adam 학습). 모든 조건을 이 기준과 비교한다.</td></tr>
+</table>
+
+<h2>3. 바꿔 볼 실험 조건</h2>
+<table>
+  <tr><th style="width:22%">실험</th><th>바꾸는 것</th><th>고정하는 것</th></tr>
+  <tr><td>A. weight decay</td><td>0(기준), 0.1, 0.2, 0.5, 1, 2, 5, 10</td><td>학습 데이터 비율 50%</td></tr>
+  <tr><td>B. 데이터 비율</td><td>20, 30, 40, 50, 60, 70, 80%</td><td>weight decay 1</td></tr>
+</table>
+<p>모델 구조, 학습률, 옵티마이저는 모든 실험에서 같다. 각 조건은 데이터 분할과 초기값을 바꾼 seed 3개로 반복한다. 한 번의 학습은 최대 60,000 스텝으로 제한하고, 그 안에 일반화되지 않으면 "미도달"로 기록한다.</p>
+
+<h2>4. 평가 방법</h2>
+<ul>
+  <li><b>측정값.</b> train 정확도가 처음 99%를 넘은 스텝(암기 시점), test 정확도가 처음 99%를 넘은 스텝(일반화 시점), 둘의 차이(지연).</li>
+  <li><b>그래프.</b> ① 기준 모델과 weight decay 모델의 train/test 정확도 곡선(가로축 로그 스케일) ② weight decay 대 지연 ③ 데이터 비율 대 일반화 시점.</li>
+  <li><b>표.</b> 조건별 암기 시점·일반화 시점·지연의 seed 평균과 범위, 미도달 횟수.</li>
+  <li><b>"왜?"를 위한 기록.</b> 학습 중 전체 가중치의 L2 노름과 첫 층 가중치의 주기성(푸리에 변환했을 때 한 주파수에 몰린 정도)을 함께 저장해, 일반화 시점에 모델 내부에서 무엇이 바뀌는지 본다 [3].</li>
+</ul>
+
+<h2>5. 예상</h2>
+<ul>
+  <li>weight decay가 클수록 지연이 짧아지고, 대략 반비례할 것이다(두 배로 키우면 지연이 절반).</li>
+  <li>weight decay가 0이면 60,000 스텝 안에 일반화되지 않을 것이다.</li>
+  <li>데이터 비율이 낮을수록 지연이 길어지고, 어느 비율 아래에서는 일반화가 일어나지 않을 것이다.</li>
+  <li>일반화가 일어나는 구간에서 가중치 노름이 눈에 띄게 줄어들 것이다 [3, 4].</li>
+</ul>
+<p class="small">사전 확인: weight decay 1, 데이터 50% 조건을 한 번 돌려 본 결과 train 99%는 약 400스텝, test 99%는 약 6,000스텝에 도달했다. 현상이 재현되고 학습 1회가 CPU로 수 분 안에 끝난다.</p>
+
+<h2>참고 자료</h2>
+<ol class="refs">
+  <li>A. Power 외, "Grokking: Generalization Beyond Overfitting on Small Algorithmic Datasets", arXiv:2201.02177, 2022. (프로젝트 목록 참고 자료 1)</li>
+  <li>A. Gromov, "Grokking modular arithmetic", arXiv:2301.02679, 2023.</li>
+  <li>N. Nanda 외, "Progress measures for grokking via mechanistic interpretability", ICLR 2023.</li>
+  <li>Z. Liu, E. Michaud, M. Tegmark, "Omnigrok: Grokking Beyond Algorithmic Data", ICLR 2023.</li>
+</ol>
+</body></html>
