@@ -1,6 +1,6 @@
 """Run every experiment of the project and store one JSON file per run.
 
-    python run_experiments.py                # everything (about 1 h on 4 CPU cores)
+    python run_experiments.py                # everything (about 1.5 h on 4 CPU cores)
     python run_experiments.py A              # only one group
     python run_experiments.py --workers 2
 

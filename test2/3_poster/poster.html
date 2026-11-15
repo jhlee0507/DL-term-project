@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>포스터 - RNN vs LSTM vs GRU</title>
+<style>
+ @page { size: 1920px 1080px; margin: 0; }
+ * { box-sizing: border-box; }
+ html, body { margin: 0; width: 1920px; height: 1080px; }
+ body { font-family: "Noto Sans CJK KR", "NanumGothic", sans-serif; color: #0b0b0b; background: #f9f9f7;
+        padding: 34px 44px 30px; display: grid; grid-template-rows: auto 1fr; gap: 22px; word-break: keep-all; }
+ header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3px solid #0b0b0b; padding-bottom: 14px; }
+ h1 { font-size: 42px; line-height: 1.2; margin: 0; }
+ header .who { font-size: 20px; color: #52514e; text-align: right; line-height: 1.5; white-space: nowrap; }
+ main { display: grid; grid-template-columns: 440px 1fr 530px; gap: 22px; min-height: 0; }
+ .col { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+ section { background: #fcfcfb; border: 1px solid #e1e0d9; border-radius: 10px; padding: 14px 20px; }
+ h2 { font-size: 23px; margin: 0 0 8px; }
+ p, li { font-size: 18px; line-height: 1.5; margin: 0 0 6px; }
+ ul, ol { margin: 0; padding-left: 24px; }
+ code { font-family: "DejaVu Sans Mono", monospace; font-size: 16.5px; background: #f0efec; padding: 0 5px; border-radius: 3px; }
+ table { border-collapse: collapse; width: 100%; font-size: 17px; }
+ td { padding: 4px 6px; border-bottom: 1px solid #e1e0d9; vertical-align: top; line-height: 1.4; }
+ td:first-child { font-weight: 700; white-space: nowrap; width: 1%; padding-right: 12px; }
+ tr:last-child td { border-bottom: 0; }
+ table.nums td { text-align: right; font-weight: 400; width: auto; font-variant-numeric: tabular-nums; }
+ table.nums tr:first-child td { font-weight: 700; border-bottom: 1px solid #898781; }
+ figure { margin: 0; } figure img { display: block; width: 100%; }
+ .cap { font-size: 17px; line-height: 1.45; color: #52514e; margin: 8px 0 0; }
+ .cap b { color: #0b0b0b; }
+ .grow { flex: 1; }
+ .conclusion { border: 2px solid #0b0b0b; }
+ .conclusion li { margin-bottom: 12px; font-size: 20px; }
+</style></head><body>
+<header>
+ <h1>LSTM은 정말 RNN보다 오래 기억하는가:<br>기억 거리를 정한 것은 구조보다 초기화였다</h1>
+ <div class="who">딥러닝 텀프로젝트 · RNN vs. LSTM vs. GRU: 누가 더 오래 기억할까?<br>이름: ________ · 학번: ________</div>
+</header>
+<main>
+ <div class="col">
+  <section>
+   <h2>핵심 질문</h2>
+   <ol>
+    <li>첫 스텝에 본 기호를 N스텝 뒤에 맞힐 때, RNN, LSTM, GRU는 각각 간격 N 몇까지 풀 수 있는가?</li>
+    <li>그 한계는 구조에서 오는가, 초기화에서 오는가?</li>
+   </ol>
+  </section>
+  <section>
+   <h2>실험 설계</h2>
+   <table>
+    <tr><td>데이터</td><td>기호 8종 중 하나 + 채움 입력 N개 (찍으면 12.5%)</td></tr>
+    <tr><td>모델</td><td>순환층 1개(은닉 64) + Linear, Adam, 최대 5,000스텝</td></tr>
+    <tr><td>기준</td><td>기본 RNN</td></tr>
+    <tr><td>A, B</td><td>간격 5~100. 채움은 빈칸(A) 또는 무작위 기호(B)</td></tr>
+    <tr><td>C</td><td>LSTM의 forget gate 편향 1, 2, 4</td></tr>
+    <tr><td>D</td><td>간격 30에서 학습 중 기울기 추적</td></tr>
+    <tr><td>측정</td><td>seed 5개 중 정확도 99%를 넘긴 횟수, 첫 스텝 입력에 대한 손실의 기울기. 총 305회 학습</td></tr>
+   </table>
+  </section>
+  <section class="grow">
+   <h2>학습 전의 기울기: 셋 다 소실된다</h2>
+   <table class="nums">
+    <tr><td></td><td>RNN</td><td>LSTM</td><td>GRU</td></tr>
+    <tr><td>스텝당 감소</td><td>0.57배</td><td>0.64배</td><td>0.64배</td></tr>
+    <tr><td>첫 스텝 (N = 50)</td><td>9×10<sup>-14</sup></td><td>4×10<sup>-12</sup></td><td>1×10<sup>-11</sup></td></tr>
+   </table>
+   <p class="cap">학습 전 손실의 기울기. 기본 초기화에서는 게이트가 0.5에서 시작해 LSTM과 GRU도 매 스텝 상태의 절반가량을 지운다.</p>
+  </section>
+ </div>
+ <div class="col">
+  <section>
+   <h2>실험 A, B: 기본 초기화에서는 LSTM이 가장 먼저 실패한다</h2>
+   <figure><img src="../figures/fig1_success_by_gap.png"></figure>
+   <p class="cap">seed 5개 중 과제를 푼 횟수. 왼쪽은 빈칸 채움, 오른쪽은 방해 채움. RNN은 가장 멀리 가지만 seed에 따라 흔들리고, 방해 입력이 끼면 세 모델 모두 간격 10~20에서 멈춘다.</p>
+  </section>
+  <section class="grow">
+   <h2>실험 D: 학습 초기에 GRU와 RNN은 열리고, LSTM은 닫힌다</h2>
+   <figure><img src="../figures/fig7_gradient_during_training.png"></figure>
+   <p class="cap">간격 30. 위는 첫 스텝의 기울기, 아래는 상태가 한 스텝 뒤에 남는 비율. GRU의 update gate는 250스텝 만에 0.50 → 0.7 이상으로 오르고, LSTM의 forget gate는 0.50 → 0.41로 내려가 기울기가 더 줄어든다.</p>
+  </section>
+ </div>
+ <div class="col">
+  <section>
+   <h2>실험 C: forget gate 초기값만 바꾼 LSTM</h2>
+   <figure><img src="../figures/fig5_forget_bias.png"></figure>
+   <p class="cap"><b>편향 4이면 간격 100을 5번 모두 푼다.</b> 기본값에서는 간격 30도 한 번을 못 풀었다. 세 모델 사이의 차이보다 초기값이 만든 차이가 크다.</p>
+  </section>
+  <section class="conclusion grow">
+   <h2>결론</h2>
+   <ol>
+    <li><b>게이트가 있다고 기억하는 것은 아니다.</b> 기본 초기화의 LSTM은 간격 10, GRU는 30까지만 안정적으로 풀었다.</li>
+    <li><b>초기화가 한계를 정한다.</b> forget gate 편향 하나로 LSTM의 한계가 10에서 100으로 늘었다.</li>
+    <li><b>학습 전 기울기만으로는 부족하다.</b> 학습 중에 상태 유지 비율이 오르는지 내리는지가 모델 사이의 순서를 갈랐다.</li>
+    <li><b>RNN은 멀리 가지만 불안정하다.</b> 간격 10에서도 seed 하나가 실패했다.</li>
+   </ol>
+  </section>
+ </div>
+</main>
+</body></html>

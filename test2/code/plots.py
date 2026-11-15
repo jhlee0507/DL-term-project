@@ -193,29 +193,31 @@ def fig4(runs):
     rs_all = [r for r in runs if r["config"]["filler"] == "blank" and not r["tracked"]]
     if len(rs_all) < 30:
         return print("fig4: runs missing")
-    fig, ax = plt.subplots(figsize=(6.4, 3.7))
-    fail_y = BUDGET * 2
-    for family, color, label in (("rnn", ORANGE, "RNN"), ("lstm", BLUE, "LSTM"), ("gru", AQUA, "GRU")):
-        for biased, marker in ((False, "o"), (True, "D")):
-            rs = [r for r in rs_all if r["config"]["model"] == family
-                  and (r["config"]["forget_bias"] is not None) == biased]
-            if not rs:
-                continue
-            x = [max(r["g_first"], 1e-30) for r in rs]
-            y = [max(r["solved_step"], 50) if r["solved"] else fail_y for r in rs]
-            ax.scatter(x, y, s=22 if marker == "o" else 20, marker=marker, facecolor=color, edgecolor=SURFACE,
-                       linewidth=0.6, alpha=0.9, zorder=3,
-                       label=label + (" with forget-gate bias 1-4" if biased else ""))
-    ax.axhline(BUDGET, color=MUTED, lw=0.8, ls=(0, (4, 3)))
-    ax.text(2e-30, fail_y * 1.35, "not solved within 5,000 steps", fontsize=7.5, color=INK2)
-    ax.set_xscale("log")
-    ax.set_yscale("log")
-    ax.set_xlim(5e-31, 3)
-    ax.set_ylim(35, BUDGET * 5)
-    ax.set_xlabel("gradient at the first step before training (log scale)")
-    ax.set_ylabel("training steps until solved (log scale)")
-    ax.set_title("A larger starting gradient means faster learning")
-    ax.legend(loc="lower left")
+    panels = [("RNN (64 and 128 units)", ORANGE, lambda c: c["model"] == "rnn"),
+              ("GRU", AQUA, lambda c: c["model"] == "gru"),
+              ("LSTM, default init", BLUE, lambda c: c["model"] == "lstm" and c["forget_bias"] is None),
+              ("LSTM, forget-gate bias 1-4", RAMP[4], lambda c: c["model"] == "lstm" and c["forget_bias"] is not None)]
+    floor, fail_y = 1e-22, BUDGET * 2
+    fig, axes = plt.subplots(1, 4, figsize=(9.6, 2.9), sharex=True, sharey=True)
+    for ax, (title, color, keep) in zip(axes, panels):
+        rs = [r for r in rs_all if keep(r["config"])]
+        ok = [r for r in rs if r["solved"]]
+        bad = [r for r in rs if not r["solved"]]
+        ax.scatter([max(r["g_first"], floor) for r in ok], [max(r["solved_step"], 50) for r in ok],
+                   s=20, facecolor=color, edgecolor=SURFACE, linewidth=0.5, zorder=3)
+        ax.scatter([max(r["g_first"], floor) for r in bad], [fail_y] * len(bad),
+                   s=24, marker="x", color=color, linewidth=1.3, zorder=3)
+        ax.axhline(BUDGET, color=MUTED, lw=0.8, ls=(0, (4, 3)))
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        ax.set_xlim(floor / 6, 6)
+        ax.set_ylim(35, BUDGET * 4)
+        ax.set_xticks([1e-20, 1e-15, 1e-10, 1e-5, 1])
+        ax.set_title(title, fontsize=9)
+    axes[0].set_ylabel("training steps until solved")
+    axes[1].text(floor / 2, 50, "dot: solved\ncross: not solved\nwithin 5,000 steps", fontsize=7.5, color=INK2, va="bottom")
+    fig.supxlabel("gradient at the first step before training (values below 1e-22 drawn at 1e-22)",
+                  fontsize=9, color=INK2, y=0.04)
     fig.tight_layout()
     save(fig, "fig4_gradient_vs_outcome")
 
@@ -262,31 +264,42 @@ def fig6(runs):
 
 
 # --------------------------------------------------------------------------- fig7
+KEEP_LABEL = {"rnn": "largest |eigenvalue| of the step Jacobian",
+              "lstm": "mean forget gate", "gru": "mean update gate"}
+
+
 def fig7(runs):
-    """Experiment D: the first-step gradient during training, gap 30."""
+    """Experiment D: the first-step gradient and the 'keep factor' during training, gap 30."""
     gap = 30
     rows = [(v, select(runs, v, gap, tracked=True)) for v in ("rnn", "lstm", "gru")]
     if any(not rs for _, rs in rows):
         return print("fig7: runs missing")
-    fig, axes = plt.subplots(1, 3, figsize=(9.4, 3.0), sharey=True)
-    for ax, (v, rs) in zip(axes, rows):
+    fig, axes = plt.subplots(2, 3, figsize=(9.6, 4.6), sharex=True, sharey="row")
+    for k, (v, rs) in enumerate(rows):
         label, color, _ = MODELS[v]
+        top, bottom = axes[0, k], axes[1, k]
         for r in rs:
             steps = np.array(r["history"]["step"])
             g = np.maximum(np.array(r["history"]["grad_first"], dtype=float), 1e-30)
-            ax.plot(steps, g, color=color, lw=1.4)
+            keep = np.array(r["history"]["keep"])
+            top.plot(steps, g, color=color, lw=1.3)
+            bottom.plot(steps, keep, color=color, lw=1.3)
             if r["solved"]:
-                k = list(steps).index(r["solved_step"])
-                ax.scatter([steps[k]], [g[k]], s=30, facecolor=SURFACE, edgecolor=INK, linewidth=1.2, zorder=4)
-        ax.set_yscale("log")
-        ax.set_ylim(1e-13, 10)
-        ax.set_xlim(0, BUDGET)
-        ax.set_xticks([0, 2000, 4000])
-        ax.set_xlabel("training step")
-        ax.set_title(f"{label}: {sum(r['solved'] for r in rs)} of {len(rs)} seeds solved")
-    axes[0].set_ylabel(f"gradient at the first step (gap {gap})")
-    axes[1].scatter([], [], s=30, facecolor=SURFACE, edgecolor=INK, linewidth=1.2, label="task solved")
-    axes[1].legend(loc="upper right")
+                i = list(steps).index(r["solved_step"])
+                for ax, y in ((top, g[i]), (bottom, keep[i])):
+                    ax.scatter([steps[i]], [y], s=26, facecolor=SURFACE, edgecolor=INK, linewidth=1.1, zorder=4)
+        top.set_yscale("log")
+        top.set_ylim(1e-13, 30)
+        top.set_xlim(0, BUDGET)
+        top.set_xticks([0, 1000, 2000, 3000, 4000])
+        top.set_title(f"{label}: {sum(r['solved'] for r in rs)} of {len(rs)} seeds solved")
+        bottom.set_ylim(0, 1)
+        bottom.set_title(KEEP_LABEL[v], fontsize=9, fontweight="normal", color=INK2)
+        bottom.set_xlabel("training step")
+    axes[0, 0].set_ylabel(f"gradient at the first step (gap {gap})")
+    axes[1, 0].set_ylabel("share of the state kept per step")
+    axes[0, 1].scatter([], [], s=26, facecolor=SURFACE, edgecolor=INK, linewidth=1.1, label="task solved")
+    axes[0, 1].legend(loc="upper right")
     fig.tight_layout()
     save(fig, "fig7_gradient_during_training")
 

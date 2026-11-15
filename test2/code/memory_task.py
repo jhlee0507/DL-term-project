@@ -41,7 +41,7 @@ class Config:
     eval_every: int = 50
     solved_at: float = 0.99    # test accuracy that counts as "solved"
     forget_bias: float | None = None   # LSTM only: initial forget-gate bias (None = PyTorch default)
-    track_grad: bool = False   # also record the first-step gradient at every evaluation
+    track_grad: bool = False   # also record gradients and the "keep factor" at every evaluation
     seed: int = 0
 
 
@@ -94,6 +94,26 @@ def gradient_per_step(model: Recaller, x, y) -> list[float]:
 
 
 @torch.no_grad()
+def keep_factor(model: Recaller, x) -> float:
+    """How much of the previous state survives one step (about 1 = it is kept).
+
+    RNN : largest |eigenvalue| of d h_t / d h_{t-1} = diag(1 - h_t^2) W_hh at the last step
+    LSTM: mean forget gate over the filler steps
+    GRU : mean update gate z over the filler steps (PyTorch: h_t = (1 - z) n_t + z h_{t-1})
+    """
+    rnn = model.rnn
+    states, _ = rnn(x)
+    if isinstance(rnn, nn.RNN):
+        h = states[:8, -1]                                           # a few sequences are enough
+        jac = (1 - h ** 2)[:, :, None] * rnn.weight_hh_l0[None]
+        return float(torch.linalg.eigvals(jac).abs().amax(dim=1).mean())
+    n = rnn.hidden_size                      # both LSTM and GRU keep this gate in rows n..2n
+    gate = torch.sigmoid(x[:, 1:] @ rnn.weight_ih_l0[n:2 * n].T + rnn.bias_ih_l0[n:2 * n]
+                         + states[:, :-1] @ rnn.weight_hh_l0[n:2 * n].T + rnn.bias_hh_l0[n:2 * n])
+    return float(gate.mean())
+
+
+@torch.no_grad()
 def accuracy(model, x, y) -> float:
     return float((model(x).argmax(1) == y).float().mean())
 
@@ -109,7 +129,7 @@ def train_run(cfg: Config, verbose: bool = False) -> dict:
 
     hist = {"step": [], "test_acc": [], "train_loss": []}
     if cfg.track_grad:
-        hist["grad_first"] = []
+        hist.update(grad_first=[], grad_last=[], keep=[])
     grad_init = gradient_per_step(model, grad_x, grad_y)
     solved_step = None
     recent_loss = []
@@ -123,7 +143,10 @@ def train_run(cfg: Config, verbose: bool = False) -> dict:
             hist["train_loss"].append(round(sum(recent_loss) / len(recent_loss), 5) if recent_loss else None)
             recent_loss = []
             if cfg.track_grad:
-                hist["grad_first"].append(float(f"{gradient_per_step(model, grad_x, grad_y)[0]:.4e}"))
+                g = gradient_per_step(model, grad_x, grad_y)
+                hist["grad_first"].append(float(f"{g[0]:.4e}"))
+                hist["grad_last"].append(float(f"{g[-1]:.4e}"))
+                hist["keep"].append(round(keep_factor(model, grad_x), 5))
             if verbose:
                 print(f"step {step:5d}  test acc {acc:.3f}  loss {hist['train_loss'][-1]}", flush=True)
             if solved_step is None and acc >= cfg.solved_at:
