@@ -146,3 +146,7 @@
 [145/290] gru64_gap20_noise_fbdefault_seed1: solved_step=None final_acc=0.140 (34.3s)
 [146/290] lstm64_gap100_noise_fbdefault_seed0: solved_step=None final_acc=0.135 (77.2s)
 [147/290] rnn64_gap30_noise_fbdefault_seed1: solved_step=None final_acc=0.207 (19.4s)
+[148/290] lstm64_gap30_noise_fbdefault_seed1: solved_step=None final_acc=0.122 (29.0s)
+[149/290] rnn64_gap50_noise_fbdefault_seed1: solved_step=None final_acc=0.118 (26.1s)
+[150/290] gru64_gap30_noise_fbdefault_seed1: solved_step=None final_acc=0.120 (47.0s)
+[151/290] lstm64_gap50_noise_fbdefault_seed1: solved_step=None final_acc=0.127 (40.6s)

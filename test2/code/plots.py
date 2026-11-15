@@ -261,7 +261,37 @@ def fig6(runs):
     save(fig, "fig6_learning_curves")
 
 
-ALL = {f.__name__: f for f in (fig1, fig2, fig3, fig4, fig5, fig6)}
+# --------------------------------------------------------------------------- fig7
+def fig7(runs):
+    """Experiment D: the first-step gradient during training, gap 30."""
+    gap = 30
+    rows = [(v, select(runs, v, gap, tracked=True)) for v in ("rnn", "lstm", "gru")]
+    if any(not rs for _, rs in rows):
+        return print("fig7: runs missing")
+    fig, axes = plt.subplots(1, 3, figsize=(9.4, 3.0), sharey=True)
+    for ax, (v, rs) in zip(axes, rows):
+        label, color, _ = MODELS[v]
+        for r in rs:
+            steps = np.array(r["history"]["step"])
+            g = np.maximum(np.array(r["history"]["grad_first"], dtype=float), 1e-30)
+            ax.plot(steps, g, color=color, lw=1.4)
+            if r["solved"]:
+                k = list(steps).index(r["solved_step"])
+                ax.scatter([steps[k]], [g[k]], s=30, facecolor=SURFACE, edgecolor=INK, linewidth=1.2, zorder=4)
+        ax.set_yscale("log")
+        ax.set_ylim(1e-13, 10)
+        ax.set_xlim(0, BUDGET)
+        ax.set_xticks([0, 2000, 4000])
+        ax.set_xlabel("training step")
+        ax.set_title(f"{label}: {sum(r['solved'] for r in rs)} of {len(rs)} seeds solved")
+    axes[0].set_ylabel(f"gradient at the first step (gap {gap})")
+    axes[1].scatter([], [], s=30, facecolor=SURFACE, edgecolor=INK, linewidth=1.2, label="task solved")
+    axes[1].legend(loc="upper right")
+    fig.tight_layout()
+    save(fig, "fig7_gradient_during_training")
+
+
+ALL = {f.__name__: f for f in (fig1, fig2, fig3, fig4, fig5, fig6, fig7)}
 
 if __name__ == "__main__":
     runs = load_runs()

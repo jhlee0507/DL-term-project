@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>최종 보고서 - RNN vs LSTM vs GRU</title>
+<link rel="stylesheet" href="../docs/style.css">
+<style>
+ html { font-size: 9.6pt; }
+ figure img.wide { width: 165mm; } figure img.mid { width: 120mm; } figure img.half { width: 100%; }
+ .cols { display: flex; gap: 5mm; align-items: flex-start; } .cols > * { flex: 1; margin-top: 0; min-width: 0; }
+ .cols table { font-size: 8.4pt; } .cols th, .cols td { padding: 1mm 1.2mm; }
+</style></head><body>
+
+<h1>LSTM은 정말 RNN보다 오래 기억하는가: 기억 거리를 정하는 것은 구조보다 초기화였다</h1>
+<p class="sub">딥러닝 텀프로젝트 최종 보고서 · 주제 「RNN vs. LSTM vs. GRU: 누가 더 오래 기억할까?」(★) · 이름: ________ · 학번: ________</p>
+
+<div class="box">
+<p><b>요약.</b> 첫 스텝에 본 기호 하나를 N스텝 뒤에 맞히는 과제를 만들어 RNN, LSTM, GRU를 간격 5~100(일부는 200)에서 seed 5개씩, 모두 305회 학습했다. <!--SUMMARY--></p>
+</div>
+
+<h2>1. 서론</h2>
+<p>수업에서는 기본 RNN이 기울기 소실 때문에 오래전 입력을 기억하지 못하고, LSTM과 GRU는 게이트로 이 문제를 해결한다고 배웠다. 그렇다면 "얼마나" 해결하는지를 숫자로 보고 싶었다. RNN은 몇 스텝에서 무너지고 LSTM과 GRU는 몇 스텝까지 버티는지, 그 차이가 기울기 크기에서 실제로 보이는지가 처음의 궁금증이었다.</p>
+<p>사전 확인에서 LSTM이 RNN보다 먼저 실패하는 결과가 나오면서 질문이 하나 늘었다.</p>
+<ul>
+ <li><b>질문 1.</b> 기억해야 하는 간격 N이 길어지면 RNN, LSTM, GRU는 각각 어디까지 과제를 풀 수 있는가? 중간에 무시해야 할 방해 입력이 끼면 결과가 달라지는가?</li>
+ <li><b>질문 2.</b> 그 한계는 모델 구조에서 오는가, 초기화에서 오는가? LSTM의 forget gate 초기값을 바꾸면 한계가 얼마나 달라지는가?</li>
+</ul>
+
+<h2>2. 관련 자료</h2>
+<p>Pascanu 외 [1]는 RNN의 기울기가 시간을 거슬러 가며 같은 행렬을 반복해 곱한 꼴이 되어, 그 행렬의 크기가 1보다 작으면 지수적으로 소실되고 크면 폭발한다는 것을 보였고, 폭발에 대한 처방으로 gradient clipping을 제안했다. Hochreiter와 Schmidhuber [3]는 셀 상태를 더하기로 갱신해 기울기가 줄지 않고 흐르게 하는 LSTM을 제안했다. Chung 외 [2]는 음악·음성 데이터에서 LSTM과 GRU가 기본 RNN보다 낫고 둘은 비슷하다고 보고했다. Gers 외 [5]는 LSTM에 forget gate를 추가했고, Jozefowicz 외 [4]는 forget gate의 편향을 1로 초기화하는 것만으로 LSTM의 성능이 크게 좋아진다고 보고했다.</p>
+<p>이 프로젝트가 참고 자료와 다른 점은 세 가지다.</p>
+<ul>
+ <li><b>과제.</b> [2]는 실제 데이터에서 최종 성능을 비교했다. 여기서는 기억해야 할 거리를 정확히 조절할 수 있는 인공 과제를 만들어, 거리만 바꿔 가며 "풀었는가, 못 풀었는가"를 잰다.</li>
+ <li><b>초기화를 조건으로 둔다.</b> 세 모델을 PyTorch 기본 초기화 그대로 비교한 뒤, [4]의 forget gate 편향을 실험 조건으로 넣어 구조의 효과와 초기화의 효과를 나눠 본다.</li>
+ <li><b>기울기를 직접 잰다.</b> [1]의 설명을 그림으로 확인하기 위해, 손실이 각 시간 단계의 입력에 얼마나 민감한지를 학습 전과 학습 도중에 측정한다.</li>
+</ul>
+
+<h2>3. 데이터</h2>
+<p><b>출처와 크기.</b> 외부 데이터는 쓰지 않고 코드로 생성했다. 시퀀스 하나는 N+1스텝이다. 첫 스텝은 기호 8종 중 하나(정답), 나머지 N스텝은 채움 입력이다. 모델은 마지막 스텝의 은닉 상태로 첫 기호를 맞힌다. 8지선다이므로 찍으면 12.5%이다.</p>
+<p><b>채움 입력 두 종류.</b> ① <b>빈칸</b>: 전용 빈칸 토큰만 반복한다. 가능한 시퀀스가 8가지뿐이라 외울 것은 없고, 기호 하나를 N스텝 동안 들고 가는 법을 학습할 수 있는지만 본다. ② <b>방해</b>: 매 스텝 기호 8종 중 하나를 무작위로 준다. 첫 기호만 기억하고 뒤에 오는 기호는 무시해야 한다.</p>
+<p><b>전처리와 분할.</b> 입력은 9차원 one-hot(기호 8 + 빈칸 1)이다. 학습 배치(64개)는 매 스텝 새로 생성하므로 같은 데이터를 반복해 보지 않는다. 평가는 seed마다 고정한 1,000개 시퀀스로 한다.</p>
+
+<h2>4. 방법</h2>
+<p><b>모델.</b> 순환층 1개(은닉 64)의 마지막 은닉 상태에 Linear(64→8)를 붙였다. 순환층만 nn.RNN(tanh), nn.LSTM, nn.GRU로 바꾼다. 파라미터 수는 RNN 5,320개, GRU 14,920개, LSTM 19,720개다. 초기화는 PyTorch 기본값(모든 가중치와 편향이 ±1/√64 = ±0.125 범위의 균등분포)이다.</p>
+<p><b>학습.</b> Adam, 학습률 0.001, 배치 64, gradient clipping 1.0, 최대 5,000스텝, cross-entropy 손실. 50스텝마다 평가하고, 평가 정확도가 3회 연속 99% 이상이면 학습을 멈춘다.</p>
+<p><b>비교 대상(baseline).</b> 기본 RNN이다. 파라미터 수 차이를 통제하려고 은닉 128인 RNN(18,824개, LSTM과 비슷함)도 실험 A에 넣었다.</p>
+<table>
+ <tr><th style="width:24%">실험</th><th style="width:50%">바꾸는 것</th><th>학습 횟수</th></tr>
+ <tr><td>A. 간격 (빈칸 채움)</td><td>N = 5, 10, 20, 30, 50, 100 × RNN, RNN(128), LSTM, GRU</td><td>120</td></tr>
+ <tr><td>B. 방해 입력</td><td>실험 A와 같은 간격 × RNN, LSTM, GRU, 채움 입력만 방해로 변경</td><td>90</td></tr>
+ <tr><td>C. forget gate 초기값</td><td>LSTM의 forget gate 편향 1, 2, 4 × N = 20, 30, 50, 100, 200 (빈칸). 기본값 LSTM의 N = 200 포함</td><td>80</td></tr>
+ <tr><td>D. 학습 중 기울기 추적</td><td>N = 30에서 RNN, LSTM, GRU를 다시 학습하며 첫 스텝의 기울기를 기록 (빈칸)</td><td>15</td></tr>
+</table>
+<p>모든 조건은 seed 5개로 반복했다. 실험 D는 중간점검 이후 추가했다.</p>
+<p><b>측정값.</b></p>
+<ul>
+ <li><b>성공.</b> 5,000스텝 안에 평가 정확도가 99% 이상이 되면 성공이다. seed 5개 중 성공한 횟수와, 성공까지 걸린 스텝 수를 적는다.</li>
+ <li><b>시간 단계별 기울기.</b> 평가 시퀀스 200개에 대해 손실을 t번째 스텝의 입력 벡터로 미분하고, 그 크기의 평균을 구한다. 손실이 t번째 입력에 얼마나 민감한지를 뜻한다. t = 0(기억해야 할 기호)에서의 값이 0에 가까우면, 모델은 그 기호를 기억하도록 가중치를 고칠 신호를 받지 못한다.</li>
+ <li><b>스텝당 감소율.</b> 위 기울기를 로그로 놓고 t에 대해 직선으로 맞춘 기울기에서, 한 스텝 과거로 갈 때 기울기가 몇 배가 되는지를 구한다. 1보다 작으면 소실이다.</li>
+</ul>
+
+<!--RESULTS-->
+
+<h2>참고 자료</h2>
+<ol class="refs">
+ <li>R. Pascanu, T. Mikolov, Y. Bengio, "On the Difficulty of Training Recurrent Neural Networks", ICML 2013.</li>
+ <li>J. Chung, C. Gulcehre, K. Cho, Y. Bengio, "Empirical Evaluation of Gated Recurrent Neural Networks on Sequence Modeling", arXiv:1412.3555, 2014.</li>
+ <li>S. Hochreiter, J. Schmidhuber, "Long Short-Term Memory", Neural Computation 9(8), 1997.</li>
+ <li>R. Jozefowicz, W. Zaremba, I. Sutskever, "An Empirical Exploration of Recurrent Network Architectures", ICML 2015.</li>
+ <li>F. A. Gers, J. Schmidhuber, F. Cummins, "Learning to Forget: Continual Prediction with LSTM", Neural Computation 12(10), 2000.</li>
+</ol>
+
+<!--APPENDIX-->
+</body></html>
