@@ -190,7 +190,7 @@ def fig3(runs):
 # --------------------------------------------------------------------------- fig4
 def fig4(runs):
     """Does the gradient at the first step (before training) predict success?"""
-    rs_all = [r for r in runs if r["config"]["filler"] == "blank"]
+    rs_all = [r for r in runs if r["config"]["filler"] == "blank" and not r["tracked"]]
     if len(rs_all) < 30:
         return print("fig4: runs missing")
     fig, ax = plt.subplots(figsize=(6.4, 3.7))
@@ -250,6 +250,7 @@ def fig6(runs):
             ax.plot(r["history"]["step"], r["history"]["test_acc"], color=color, lw=1.4)
         ax.axhline(CHANCE, color=MUTED, lw=0.8, ls=(0, (4, 3)))
         ax.set_xlim(0, BUDGET)
+        ax.set_xticks([0, 2000, 4000])
         ax.set_ylim(0, 1.05)
         ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0], ["0%", "25%", "50%", "75%", "100%"])
         ax.set_xlabel("training step")

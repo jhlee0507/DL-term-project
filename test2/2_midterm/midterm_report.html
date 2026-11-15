@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>중간점검 - RNN vs LSTM vs GRU</title>
+<link rel="stylesheet" href="../docs/style.css">
+<style>
+ @page { margin: 10mm 15mm; } html { font-size: 8.8pt; } body { line-height: 1.4; } h1 { font-size: 14pt; }
+ .sub { margin-bottom: 2mm; padding-bottom: 2mm; } h2 { margin-top: 2.6mm; } th, td { padding: 0.7mm 1.6mm; }
+ figure { margin: 1.5mm 0; } .cols { display: flex; gap: 5mm; align-items: flex-start; } .cols > * { flex: 1; min-width: 0; }
+ table { margin: 1mm 0 1.5mm; font-size: 8.4pt; }
+</style></head><body>
+
+<h1>중간점검: 기본 초기화에서는 LSTM이 RNN보다 먼저 실패한다</h1>
+<p class="sub">딥러닝 텀프로젝트 · 주제 「RNN vs. LSTM vs. GRU」 · 3주차 진행 보고 · 이름: ________ · 학번: ________</p>
+
+<h2>1. 실험 설계</h2>
+<p><b>과제.</b> 첫 스텝에 기호 8종 중 하나를 주고, N스텝 동안 "빈칸" 토큰을 준 뒤, 마지막 은닉 상태로 첫 기호를 맞힌다(찍으면 12.5%).
+<b>고정하는 것:</b> 순환층 1개(은닉 64) + Linear, PyTorch 기본 초기화, Adam, 학습률 0.001, 배치 64, gradient clipping 1.0, 최대 5,000스텝.
+<b>바꾸는 것:</b> 순환층 종류(RNN, LSTM, GRU)와 간격 N(5~100). <b>기준(baseline):</b> 기본 RNN. 파라미터 수 통제용으로 은닉 128인 RNN도 돌렸다.
+<b>측정값:</b> seed 5개 중 평가 정확도 99%에 도달한 횟수(성공), 도달까지의 스텝 수, 학습 전 시간 단계별 기울기 크기.</p>
+
+<h2>2. 첫 실험 결과 (실험 A: 빈칸 채움, 120회 학습)</h2>
+<div class="cols">
+<figure style="flex:1.15"><img src="figs/fig1_success_by_gap.png" style="width:100%">
+<figcaption><b>그림 1.</b> 모델(세로)과 간격(가로)별로 seed 5개 중 과제를 푼 횟수. LSTM은 간격 30부터, GRU는 50부터 한 번도 풀지 못했다. 기본 RNN은 간격 50에서 3번, 100에서 1번 풀었다.</figcaption></figure>
+<figure><img src="figs/fig3_gradient_per_step.png" style="width:100%">
+<figcaption><b>그림 2.</b> 학습 전, 손실을 t번째 입력으로 미분한 값의 크기(간격 50, seed 중앙값). 세 모델 모두 과거로 갈수록 지수적으로 줄어든다.</figcaption></figure>
+</div>
+<figure><img src="figs/fig6_learning_curves.png" style="width:128mm">
+<figcaption><b>그림 3.</b> 간격 30에서의 학습 곡선(선 하나가 seed 하나). RNN은 한동안 찍는 수준에 머물다 갑자기 풀거나, 37~49%에서 멈춘다. LSTM은 5,000스텝 내내 찍는 수준이다. GRU는 500스텝 안에 모두 푼다.</figcaption></figure>
+
+<h2>3. 예상과 맞은 점, 다른 점</h2>
+<table style="table-layout:fixed">
+ <tr><th style="width:30%">제안서의 예상</th><th style="width:10%">결과</th><th>관찰</th></tr>
+ <tr><td>RNN은 간격 20~30을 넘으면 실패하고, LSTM과 GRU는 100까지 푼다</td><td>틀림</td><td>순서가 반대였다. 가장 긴 간격까지 푼 것은 RNN이다(간격 50에서 3/5, 100에서 1/5). LSTM은 간격 20에서 이미 3/5이고 30부터 0/5, GRU는 30까지 5/5이고 50부터 0/5이다. 사전 확인에서 한 번 본 결과가 seed 5개에서도 반복되었다.</td></tr>
+ <tr><td>학습 전 기울기는 RNN만 지수적으로 줄고, LSTM과 GRU는 천천히 준다</td><td>틀림</td><td>세 모델 모두 지수적으로 준다. 한 스텝 거슬러 올라갈 때마다 RNN 0.57배, LSTM 0.64배, GRU 0.64배다(간격 50). 간격 50에서 첫 스텝의 기울기는 RNN 9×10⁻¹⁴, LSTM 4×10⁻¹², GRU 1×10⁻¹¹로 모두 사실상 0이다.</td></tr>
+ <tr><td>(통제) 파라미터 수가 결과를 좌우하지 않는다</td><td>맞음</td><td>은닉 128인 RNN(18,824개)은 LSTM(19,720개)과 파라미터 수가 비슷한데도 간격 30까지 5/5, 50에서 3/5였다. LSTM의 실패는 파라미터 수로 설명되지 않는다.</td></tr>
+</table>
+<p><b>새로 생긴 의문.</b> RNN은 불안정하다. 간격 10에서도 seed 하나가 26%에 머물렀다. 반면 LSTM과 GRU는 같은 조건이면 거의 모두 풀거나 모두 못 푼다. 그리고 학습 전 첫 스텝의 기울기는 RNN이 가장 작은데도 RNN이 가장 긴 간격을 풀었다. 학습 전 기울기만으로는 결과가 설명되지 않는다.</p>
+
+<h2>4. 남은 2주 계획</h2>
+<ul>
+ <li><b>실험 B.</b> 채움 입력을 무작위 기호(방해 입력)로 바꿔 같은 실험을 반복한다. 무시해야 할 입력이 있을 때도 RNN이 앞서는지 본다.</li>
+ <li><b>실험 C.</b> LSTM의 forget gate 편향을 1, 2, 4로 초기화해 간격 20~200에서 성공률을 잰다. 기울기가 스텝당 0.64배로 주는 것이 forget gate가 반쯤 닫힌 채 시작하기 때문인지 확인한다.</li>
+ <li><b>실험 D (계획 변경으로 추가).</b> 간격 30에서 학습 도중 첫 스텝의 기울기를 50스텝마다 기록한다. RNN과 GRU가 사실상 0인 기울기에서 어떻게 학습을 시작하는지, LSTM은 왜 그러지 못하는지 본다.</li>
+</ul>
+</body></html>

@@ -41,6 +41,7 @@ class Config:
     eval_every: int = 50
     solved_at: float = 0.99    # test accuracy that counts as "solved"
     forget_bias: float | None = None   # LSTM only: initial forget-gate bias (None = PyTorch default)
+    track_grad: bool = False   # also record the first-step gradient at every evaluation
     seed: int = 0
 
 
@@ -107,6 +108,8 @@ def train_run(cfg: Config, verbose: bool = False) -> dict:
     opt = torch.optim.Adam(model.parameters(), lr=cfg.lr)
 
     hist = {"step": [], "test_acc": [], "train_loss": []}
+    if cfg.track_grad:
+        hist["grad_first"] = []
     grad_init = gradient_per_step(model, grad_x, grad_y)
     solved_step = None
     recent_loss = []
@@ -119,6 +122,8 @@ def train_run(cfg: Config, verbose: bool = False) -> dict:
             hist["test_acc"].append(round(acc, 4))
             hist["train_loss"].append(round(sum(recent_loss) / len(recent_loss), 5) if recent_loss else None)
             recent_loss = []
+            if cfg.track_grad:
+                hist["grad_first"].append(float(f"{gradient_per_step(model, grad_x, grad_y)[0]:.4e}"))
             if verbose:
                 print(f"step {step:5d}  test acc {acc:.3f}  loss {hist['train_loss'][-1]}", flush=True)
             if solved_step is None and acc >= cfg.solved_at:

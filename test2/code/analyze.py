@@ -52,6 +52,7 @@ def load_runs() -> list[dict]:
     for path in sorted((RESULTS / "runs").glob("*.json")):
         r = json.loads(path.read_text())
         r["name"] = path.stem
+        r["tracked"] = bool(r["config"].get("track_grad"))
         r["variant"] = variant(r["config"])
         r["solved"] = r["solved_step"] is not None
         r["g_first"] = r["grad_init"][0]
@@ -60,8 +61,9 @@ def load_runs() -> list[dict]:
     return runs
 
 
-def select(runs, variant=None, gap=None, filler="blank"):
-    out = [r for r in runs if r["config"]["filler"] == filler]
+def select(runs, variant=None, gap=None, filler="blank", tracked=False):
+    """Runs of one condition, sorted by seed. The gradient-tracking repeats are kept apart."""
+    out = [r for r in runs if r["config"]["filler"] == filler and r["tracked"] == tracked]
     if variant is not None:
         out = [r for r in out if r["variant"] == variant]
     if gap is not None:
@@ -86,7 +88,7 @@ def summarize(rs: list[dict]) -> dict:
 
 
 def condition_table(runs) -> list[dict]:
-    keys = sorted({(r["config"]["filler"], r["variant"], r["config"]["gap"]) for r in runs})
+    keys = sorted({(r["config"]["filler"], r["variant"], r["config"]["gap"]) for r in runs if not r["tracked"]})
     return [{"filler": f, "variant": v, "gap": g, **summarize(select(runs, v, g, f))} for f, v, g in keys]
 
 

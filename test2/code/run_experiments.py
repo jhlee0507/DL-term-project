@@ -22,15 +22,15 @@ GAPS = (5, 10, 20, 30, 50, 100)
 MAX_STEPS = 5000
 
 
-def run_name(model, hidden, gap, filler, forget_bias, seed):
+def run_name(model, hidden, gap, filler, forget_bias, seed, track=False):
     fb = "default" if forget_bias is None else f"{forget_bias:g}"
-    return f"{model}{hidden}_gap{gap}_{filler}_fb{fb}_seed{seed}"
+    return f"{model}{hidden}_gap{gap}_{filler}_fb{fb}_seed{seed}" + ("_track" if track else "")
 
 
-def job(model, gap, seed, filler="blank", hidden=64, forget_bias=None):
+def job(model, gap, seed, filler="blank", hidden=64, forget_bias=None, track=False):
     cfg = dict(model=model, gap=gap, seed=seed, filler=filler, hidden=hidden,
-               forget_bias=forget_bias, max_steps=MAX_STEPS)
-    return run_name(model, hidden, gap, filler, forget_bias, seed), cfg
+               forget_bias=forget_bias, max_steps=MAX_STEPS, track_grad=track)
+    return run_name(model, hidden, gap, filler, forget_bias, seed, track), cfg
 
 
 def build_groups() -> dict[str, list[tuple[str, dict]]]:
@@ -50,6 +50,9 @@ def build_groups() -> dict[str, list[tuple[str, dict]]]:
     groups["C"] = [job("lstm", g, s, forget_bias=fb)
                    for s in SEEDS for g in (20, 30, 50, 100, 200) for fb in (1.0, 2.0, 4.0)]
     groups["C"] += [job("lstm", 200, s) for s in SEEDS]   # default init at the longest gap
+
+    # Experiment D: repeat gap 30 while recording the first-step gradient during training.
+    groups["D"] = [job(m, 30, s, track=True) for s in SEEDS for m in ("rnn", "lstm", "gru")]
     return groups
 
 
