@@ -2,27 +2,25 @@
 <html lang="ko"><head><meta charset="utf-8"><title>제안서 - Grokking</title>
 <link rel="stylesheet" href="../docs/style.css">
 <style>
- @page { margin: 9mm 16mm; } html { font-size: 8.7pt; } h1 { font-size: 14pt; } body { line-height: 1.38; }
- .sub { margin-bottom: 2mm; padding-bottom: 2mm; } th, td { padding: 0.8mm 2mm; } h2 { margin-top: 2.6mm; } table { margin: 1mm 0 1.8mm; }
- /* draft mode: parts to rewrite in your own words or fill in */
- body.draft .todo { background: #fff1a8; }
- .refs li { font-size: 8pt; margin-bottom: 0.3mm; } li { margin-bottom: 0.6mm; }
-</style></head><body class="draft">
+ @page { margin: 14mm 18mm; } html { font-size: 9.8pt; } h1 { font-size: 15pt; } body { line-height: 1.45; }
+ th, td { padding: 1.3mm 2mm; } .refs li { font-size: 9.2pt; }
+</style></head><body>
 
 <h1>제안서: weight decay와 데이터 양은 뒤늦은 일반화를 얼마나 앞당기는가</h1>
-<p class="sub">딥러닝 텀프로젝트 · 주제 「Grokking: Why? When?」(★★★) · <span class="todo">이름: ________ · 학번: ________</span></p>
+<p class="sub">딥러닝 텀프로젝트 · 주제 「Grokking: Why? When?」(★★★) · 이름: ________ · 학번: ________</p>
 
 <h2>1. 주제와 탐구 질문</h2>
-<p>Grokking은 모델이 학습 데이터를 먼저 전부 외우고, 한참 뒤에야 test 정확도가 올라가는 현상이다 [1]. 이 프로젝트는 2층 MLP로 <code>(a+b) mod 97</code>을 학습시켜 이 현상을 재현하고, "외운 시점"과 "일반화된 시점" 사이의 간격(이하 <b>지연</b>)이 무엇에 의해 정해지는지 측정한다. <span class="todo">수업에서는 train 정확도가 100%인데 test 정확도가 낮으면 과적합이고 거기서 학습을 멈춘다고 배웠다. 그 뒤에도 계속 학습하면 일반화된다는 점이 이 설명과 맞지 않아 보여서, 언제 그런 일이 생기는지 직접 재 보고 싶었다.</span> 도전 과제이므로 안내문의 권고대로 실험을 두 개로 제한한다.</p>
+<p>Grokking은 모델이 학습 데이터를 먼저 전부 외우고, 한참 뒤에야 test 정확도가 올라가는 현상이다 [1]. 이 프로젝트는 2층 MLP로 <code>(a+b) mod 97</code>을 학습시켜 이 현상을 재현하고, "외운 시점"과 "일반화된 시점" 사이의 간격(이하 <b>지연</b>)이 무엇에 의해 정해지는지 측정한다. 도전 과제이므로 안내문의 권고대로 실험을 두 개로 제한한다.</p>
 <ul>
-  <li><b>질문 1.</b> weight decay를 키우면 지연은 얼마나 줄어드는가? 클수록 계속 좋은가, 가장 좋은 값이 있는가?</li>
+  <li><b>질문 1.</b> weight decay를 키우면 지연은 얼마나 줄어드는가? weight decay가 없으면 일반화는 일어나지 않는가?</li>
   <li><b>질문 2.</b> 학습 데이터 비율을 줄이면 지연은 어떻게 변하는가? 일반화가 일어나지 않는 최소 비율이 있는가?</li>
 </ul>
 
 <h2>2. 데이터, 모델, 비교 기준</h2>
 <table>
-  <tr><th style="width:20%">항목</th><th>내용</th></tr>
-  <tr><td>데이터</td><td>0~96 사이의 두 정수 (a, b)로 만들 수 있는 9,409쌍 전체. 정답은 (a+b) mod 97. 코드로 생성하고 무작위로 train/test로 나눈다. 입력은 a와 b를 각각 one-hot(97차원)으로 바꿔 이어 붙인 194차원 벡터.</td></tr>
+  <tr><th style="width:22%">항목</th><th>내용</th></tr>
+  <tr><td>데이터</td><td>0~96 사이의 두 정수 (a, b)로 만들 수 있는 9,409쌍 전체. 정답은 (a+b) mod 97. 코드로 생성하고 무작위로 train/test로 나눈다.</td></tr>
+  <tr><td>입력 표현</td><td>a와 b를 각각 one-hot(97차원)으로 바꿔 이어 붙인 194차원 벡터.</td></tr>
   <tr><td>모델</td><td>2층 MLP: Linear(194→256) → ReLU → Linear(256→97). 참고 논문 [1]은 Transformer를 썼지만, 2층 MLP에서도 같은 현상이 보고되어 있다 [2].</td></tr>
   <tr><td>학습</td><td>AdamW, 학습률 0.001, full-batch, cross-entropy 손실.</td></tr>
   <tr><td>비교 기준(baseline)</td><td>weight decay = 0인 같은 모델(정규화가 전혀 없는 학습). 모든 조건을 이 기준과 비교한다.</td></tr>
@@ -30,35 +28,24 @@
 
 <h2>3. 바꿔 볼 실험 조건</h2>
 <table>
-  <tr><th style="width:20%">실험</th><th>바꾸는 것</th><th style="width:27%">고정하는 것</th></tr>
+  <tr><th style="width:22%">실험</th><th>바꾸는 것</th><th style="width:28%">고정하는 것</th></tr>
   <tr><td>A. weight decay</td><td>0(기준), 0.1, 0.2, 0.5, 1, 2, 5, 10</td><td>학습 데이터 비율 50%</td></tr>
-  <tr><td>B. 데이터 비율</td><td>20, 25, 30, 40, 50, 60, 80%</td><td>weight decay 1</td></tr>
+  <tr><td>B. 데이터 비율</td><td>20, 30, 40, 50, 60, 70, 80%</td><td>weight decay 1</td></tr>
 </table>
-<p>모델 구조, 학습률, 옵티마이저는 모든 실험에서 같다. 각 조건은 데이터 분할과 초기값을 바꾼 seed 3개로 반복한다(총 42회 학습). 학습 1회는 최대 60,000스텝으로 하고, 그 안에 일반화되지 않은 조건은 200,000스텝까지 늘려 다시 돌린다. "일반화가 안 된다"와 "아주 늦게 된다"를 구분하기 위해서다. <span class="todo">실행 환경은 개인 노트북 CPU이며, 필요하면 Colab을 쓴다.</span></p>
+<p>모델 구조, 학습률, 옵티마이저는 모든 실험에서 같다. 각 조건은 데이터 분할과 초기값을 바꾼 seed 3개로 반복한다. 학습 1회는 최대 60,000스텝으로 제한하고, 그 안에 일반화되지 않으면 "미도달"로 기록한다.</p>
 
 <h2>4. 평가 방법</h2>
 <ul>
   <li><b>측정값.</b> train 정확도가 처음 99%를 넘은 스텝(암기 시점), test 정확도가 처음 99%를 넘은 스텝(일반화 시점), 둘의 차이(지연).</li>
-  <li><b>그래프.</b> ① 기준 모델과 weight decay 모델의 train/test 정확도 곡선(가로축 로그) ② weight decay 대 지연 ③ 데이터 비율 대 일반화 시점.</li>
-  <li><b>표.</b> 조건별 암기 시점·일반화 시점·지연의 seed 중앙값과 범위, 일반화에 도달하지 못한 횟수.</li>
-  <li><b>"왜?"를 위한 기록.</b> 학습 중 전체 가중치의 L2 노름과, 첫 층 가중치를 푸리에 변환했을 때 한 주파수에 몰린 정도를 함께 저장한다. 일반화 시점에 모델 안에서 무엇이 바뀌는지 보기 위해서다 [3, 5].</li>
-</ul>
-
-<h2>5. 사전 탐색과 예상</h2>
-<p><span class="todo">제안서를 쓰기 전에 AI 도구(Claude Code)로 같은 설정의 실험을 한 차례 시험 실행했다. 본 실험은 코드를 이해한 뒤 직접 다시 실행하고, 분석과 결론은 직접 쓴다. AI 사용 내역과 프롬프트는 최종 보고서 부록에 기록한다.</span> 시험 실행의 결과를 바탕으로 한 예상은 다음과 같다.</p>
-<ul class="todo">
-  <li><b>기준 모델은 일반화되지 않을 것이다.</b> 시험 실행에서는 150,000스텝 뒤에도 test 정확도가 21%였다. [2]는 다른 설정(경사하강법, MSE 손실)에서 정규화 없이도 grokking을 보고했으므로, 이 차이가 유지되는지 확인한다.</li>
-  <li><b>weight decay에는 가장 좋은 값이 있을 것이다.</b> 시험 실행에서 지연은 0.1일 때 약 29,000스텝, 2일 때 약 3,600스텝이었고, 5부터는 다시 길어졌다.</li>
-  <li><b>데이터가 줄면 지연이 급격히 길어질 것이다.</b> 시험 실행에서 30%는 약 22,000스텝이 걸렸고 20%는 60,000스텝 안에 일반화되지 않았다. 25%를 추가하고 한도를 늘려 경계가 어디인지 본다.</li>
-  <li><b>가중치 노름만으로는 일반화를 설명하기 어려울 것이다.</b> [3, 4]는 weight decay가 노름을 줄이는 과정을 강조하지만, 시험 실행에서는 일반화가 진행되는 동안 노름이 거의 변하지 않았다. 본 실험에서 다시 측정한다.</li>
+  <li><b>그래프.</b> ① 기준 모델과 weight decay 모델의 train/test 정확도 곡선(가로축 로그 스케일) ② weight decay 대 지연 ③ 데이터 비율 대 일반화 시점.</li>
+  <li><b>표.</b> 조건별 암기 시점·일반화 시점·지연의 seed 중앙값과 범위, 미도달 횟수.</li>
+  <li><b>"왜?"를 위한 기록.</b> 학습 중 전체 가중치의 L2 노름과, 첫 층 가중치를 푸리에 변환했을 때 한 주파수에 몰린 정도를 함께 저장해, 일반화 시점에 모델 안에서 무엇이 바뀌는지 본다 [3].</li>
 </ul>
 
 <h2>참고 자료</h2>
 <ol class="refs">
-  <li>A. Power 외, "Grokking: Generalization Beyond Overfitting on Small Algorithmic Datasets", arXiv:2201.02177, 2022. (목록 참고 자료 1)</li>
+  <li>A. Power, Y. Burda, H. Edwards, I. Babuschkin, V. Misra, "Grokking: Generalization Beyond Overfitting on Small Algorithmic Datasets", arXiv:2201.02177, 2022. (프로젝트 목록 참고 자료 1)</li>
   <li>A. Gromov, "Grokking modular arithmetic", arXiv:2301.02679, 2023.</li>
-  <li>N. Nanda 외, "Progress measures for grokking via mechanistic interpretability", ICLR 2023.</li>
-  <li>Z. Liu, E. J. Michaud, M. Tegmark, "Omnigrok: Grokking Beyond Algorithmic Data", ICLR 2023.</li>
-  <li>S. Fan, R. Pascanu, M. Jaggi, "Deep Grokking: Would Deep Neural Networks Generalize Better?", arXiv:2405.19454, 2024. (목록 참고 자료 2)</li>
+  <li>N. Nanda, L. Chan, T. Lieberum, J. Smith, J. Steinhardt, "Progress measures for grokking via mechanistic interpretability", ICLR 2023.</li>
 </ol>
 </body></html>
