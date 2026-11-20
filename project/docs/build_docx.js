@@ -93,7 +93,7 @@ const children = [
   bullet('**측정값.** train 정확도가 처음 99%를 넘은 스텝(암기 시점), test 정확도가 처음 99%를 넘은 스텝(일반화 시점), 둘의 차이(지연).'),
   bullet('**그래프.** ① 기준 모델과 weight decay 모델의 train/test 정확도 곡선(가로축 로그 스케일) ② weight decay 대 지연 ③ 데이터 비율 대 일반화 시점.'),
   bullet('**표.** 조건별 암기 시점·일반화 시점·지연의 seed 중앙값과 범위, 미도달 횟수.'),
-  bullet('**"왜?"를 위한 기록.** 학습 중 전체 가중치의 L2 노름과, 첫 층 가중치를 푸리에 변환했을 때 한 주파수에 몰린 정도를 함께 저장해, 일반화 시점에 모델 안에서 무엇이 바뀌는지 본다 [3].'),
+  bullet('**"왜?"를 위한 기록.** 학습 중 전체 가중치의 L2 노름(가중치 전체의 크기)을 함께 저장해, test 정확도가 오르는 시점에 가중치 크기가 어떻게 변하는지 본다 [3].'),
 
   h('참고 자료'),
   ref('A. Power, Y. Burda, H. Edwards, I. Babuschkin, V. Misra, "Grokking: Generalization Beyond Overfitting on Small Algorithmic Datasets", arXiv:2201.02177, 2022. (프로젝트 목록 참고 자료 1)'),
