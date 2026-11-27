@@ -1,16 +1,22 @@
-"""Draw every figure used in the reports from the saved runs.
+"""Draw the figures listed in the proposal from the saved runs.
 
-    python plots.py            # all figures -> ../figures/*.png
-    python plots.py fig2 fig5  # only some
+    python plots.py                                    # all figures -> <results>/figures/*.png
+    python plots.py fig1 fig2                          # only some
+    python plots.py --results /content/drive/MyDrive/grokking_results
 
-Figures whose runs are not finished yet are skipped with a message.
+fig1  train / test accuracy of the baseline (weight decay 0) and weight decay 1   (experiment A)
+fig2  weight decay vs memorized and generalized step                             (experiment A)
+fig3  training data fraction vs memorized and generalized step                   (experiment B)
+fig4  test accuracy and weight norm during training, for several weight decays   (experiment A)
+
+Figures whose runs are not there yet are skipped with a message. Titles only
+say what is plotted; what the figure shows is for you to write.
 """
 
 from __future__ import annotations
 
-import math
+import argparse
 import statistics
-import sys
 from pathlib import Path
 
 import matplotlib
@@ -18,17 +24,15 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.colors import LinearSegmentedColormap
 
-from analyze import RESULTS, load_runs, power_law_slope, select
+from analyze import BASE_FRAC, BASE_WD, DEFAULT_RESULTS, load_runs, select
 
-FIGURES = Path(__file__).resolve().parent.parent / "figures"
+BUDGET = 60_000  # step limit of the runs (MAX_STEPS in run_experiments.py)
 
-# Colours: three categorical slots, one blue ramp for ordered values, neutral inks.
-BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#1baf7a"
+# Colours: two categorical slots, one blue ramp for ordered values, neutral inks.
+BLUE, ORANGE = "#2a78d6", "#eb6834"
 RAMP = ["#86b6ef", "#5598e7", "#2a78d6", "#1c5cab", "#104281"]
 SURFACE, INK, INK2, MUTED, GRID, AXIS = "#fcfcfb", "#0b0b0b", "#52514e", "#898781", "#e1e0d9", "#c3c2b7"
-BLUES = LinearSegmentedColormap.from_list("blues", [SURFACE, "#cde2fb", "#6da7ec", "#2a78d6", "#0d366b"])
 
 plt.rcParams.update({
     "figure.facecolor": SURFACE, "axes.facecolor": SURFACE, "savefig.facecolor": SURFACE,
@@ -40,23 +44,14 @@ plt.rcParams.update({
     "lines.linewidth": 2, "legend.frameon": False, "legend.fontsize": 8.5,
 })
 
-BUDGET = 60_000  # step limit of the sweep runs
-
 
 def hist(run, key):
     return np.array(run["history"][key], dtype=float)
 
 
-def save(fig, name):
-    FIGURES.mkdir(exist_ok=True)
-    fig.savefig(FIGURES / f"{name}.png", dpi=200, bbox_inches="tight")
-    plt.close(fig)
-    print("saved", name)
-
-
-def logx(ax, lo=10, hi=None):
+def logx(ax):
     ax.set_xscale("log")
-    ax.set_xlim(lo, hi)
+    ax.set_xlim(10, BUDGET)
     ax.set_xlabel("training step (log scale)")
 
 
@@ -68,41 +63,32 @@ def acc_axis(ax):
 
 # --------------------------------------------------------------------------- fig1
 def fig1(runs):
-    """Baseline (no weight decay) next to weight decay 1: train and test accuracy."""
-    base, wd1 = select(runs, wd=0.0, frac=0.5), select(runs, wd=1.0, frac=0.5)
+    """Baseline (weight decay 0) next to weight decay 1, seed 0: train and test accuracy."""
+    base, wd1 = select(runs, 0.0, BASE_FRAC), select(runs, BASE_WD, BASE_FRAC)
     if not base or not wd1:
-        return print("fig1: runs missing")
+        return None
     fig, axes = plt.subplots(1, 2, figsize=(9, 3.2), sharey=True)
     for ax, run, title in ((axes[0], base[0], "Baseline: weight decay 0"),
-                           (axes[1], wd1[0], "Weight decay 1")):
+                           (axes[1], wd1[0], f"Weight decay {BASE_WD:g}")):
         step = hist(run, "step")
         ax.plot(step, hist(run, "train_acc"), color=ORANGE, label="train accuracy")
         ax.plot(step, hist(run, "test_acc"), color=BLUE, label="test accuracy")
-        logx(ax, 10, BUDGET)
+        logx(ax)
         acc_axis(ax)
-        ax.set_title(title)
-        tt, te = run["t_train"], run["t_test"]
-        if tt and te:
-            ax.axvspan(tt, te, color=GRID, alpha=0.6, lw=0)
-            ax.text(tt * 1.25, 0.86, f"delay: {te - tt:,} steps", ha="left", va="center", color=INK2, fontsize=8.5)
-            ax.annotate(f"memorized\nstep {tt:,}", (tt, 0.99), (tt / 9, 0.80), color=INK2, fontsize=8,
-                        arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.8))
-            ax.annotate(f"generalized\nstep {te:,}", (te, 0.99), (te * 1.25, 0.60), color=INK2, fontsize=8,
-                        arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.8))
-        else:
-            final = run["final_test_acc"]
-            ax.text(BUDGET * 0.8, final + 0.07, f"test accuracy still {final:.0%}\nafter {run['final_step']:,} steps",
-                    ha="right", color=INK2, fontsize=8.5)
+        ax.set_title(f"{title} (seed {run['config']['seed']}, {BASE_FRAC:.0%} data)")
+        for t, label in ((run["t_train"], "memorized"), (run["t_test"], "generalized")):
+            if t:
+                ax.axvline(t, color=MUTED, lw=0.8, ls=(0, (4, 3)))
+                ax.text(t * 1.08, 0.04, f"{label}\nstep {t:,}", fontsize=7.5, color=INK2, va="bottom")
     axes[0].set_ylabel("accuracy")
     axes[0].legend(loc="center left")
     fig.tight_layout()
-    save(fig, "fig1_baseline_vs_weight_decay")
+    return fig
 
 
-# --------------------------------------------------------------------------- fig2
-def _sweep_panel(ax, runs, values, getter, xlabel, fmt):
-    """Dots per seed and a median line for memorization and generalization steps."""
-    xs = range(len(values))
+# --------------------------------------------------------------------------- fig2, fig3
+def sweep_panel(ax, values, getter, xlabel, fmt):
+    """One dot per seed and a median line, for the memorized and the generalized step."""
     for key, color, label in (("t_train", ORANGE, "memorized (train acc ≥ 99%)"),
                               ("t_test", BLUE, "generalized (test acc ≥ 99%)")):
         med_x, med_y = [], []
@@ -111,220 +97,109 @@ def _sweep_panel(ax, runs, values, getter, xlabel, fmt):
             vals = [r[key] for r in rs if r[key] is not None]
             ax.scatter([i] * len(vals), vals, s=22, color=color, edgecolor=SURFACE, linewidth=0.8, zorder=3)
             missing = len(rs) - len(vals)
-            if missing and key == "t_test":
-                ax.scatter([i], [BUDGET], s=46, facecolor=SURFACE, edgecolor=color, linewidth=1.6, zorder=3, marker="^")
-                ax.text(i, BUDGET * 1.25, f"{missing}/{len(rs)} not\nreached", ha="center", va="bottom", fontsize=7.5, color=INK2)
-            if rs and not missing:
+            if missing:
+                ax.scatter([i], [BUDGET * 1.6], s=40, facecolor=SURFACE, edgecolor=color, linewidth=1.5,
+                           marker="^", zorder=3)
+                ax.text(i, BUDGET * 2.1, f"{missing}/{len(rs)}", ha="center", fontsize=7.5, color=INK2)
+            if vals and not missing:
                 med_x.append(i)
                 med_y.append(statistics.median(vals))
         ax.plot(med_x, med_y, color=color, label=label, zorder=2)
     ax.axhline(BUDGET, color=MUTED, lw=0.8, ls=(0, (4, 3)))
-    ax.text((len(values) - 1) / 2, BUDGET * 1.12, "training budget (60,000 steps)", ha="center", va="bottom", fontsize=7.5, color=MUTED)
+    ax.text(-0.4, BUDGET * 0.8, "step limit 60,000", fontsize=7.5, color=MUTED, va="top")
+    ax.text(-0.4, BUDGET * 1.6, "not reached ▲", fontsize=7.5, color=INK2, va="center")
     ax.set_yscale("log")
-    ax.set_ylim(80, BUDGET * 4)
-    ax.set_xticks(list(xs))
+    ax.set_ylim(50, BUDGET * 4)
+    ax.set_xticks(range(len(values)))
     ax.set_xticklabels([fmt(v) for v in values])
     ax.set_xlabel(xlabel)
     ax.set_ylabel("training step (log scale)")
     ax.grid(axis="x", visible=False)
+    ax.legend(loc="lower right")
 
 
 def fig2(runs):
-    """Weight decay sweep: when does the model memorize, when does it generalize?"""
-    values = sorted({r["config"]["weight_decay"] for r in select(runs, frac=0.5)})
-    if len(values) < 3:
-        return print("fig2: runs missing")
+    """Experiment A: weight decay vs memorized and generalized step."""
+    values = sorted({r["config"]["weight_decay"] for r in select(runs, frac=BASE_FRAC)})
+    if len(values) < 2:
+        return None
     fig, ax = plt.subplots(figsize=(6.2, 3.6))
-    _sweep_panel(ax, runs, values, lambda v: select(runs, wd=v, frac=0.5),
-                 "weight decay (0 = baseline)", lambda v: f"{v:g}")
-    ax.set_title("Generalization is fastest at weight decay 2 (50% of pairs for training)")
-    ax.legend(loc="lower left")
-    fit = power_law_slope(runs)
-    if fit:
-        ax.text(0.99, 0.02, f"delay ∝ (weight decay)^{fit['slope']:.2f}\nfit over wd {fit['wd_values'][0]:g}–{fit['wd_values'][-1]:g}",
-                transform=ax.transAxes, ha="right", va="bottom", fontsize=8, color=INK2)
+    sweep_panel(ax, values, lambda v: select(runs, v, BASE_FRAC), "weight decay (0 = baseline)", lambda v: f"{v:g}")
+    ax.set_title(f"Experiment A: weight decay ({BASE_FRAC:.0%} of pairs for training)")
     fig.tight_layout()
-    save(fig, "fig2_weight_decay_sweep")
+    return fig
 
 
-# --------------------------------------------------------------------------- fig3
 def fig3(runs):
-    """Test accuracy curves for several weight decay values (seed 0)."""
-    wanted = [0.1, 0.5, 1.0, 2.0, 10.0]
-    have = [(wd, select(runs, wd=wd, frac=0.5)) for wd in wanted]
-    base = select(runs, wd=0.0, frac=0.5)
-    if not base or any(not rs for _, rs in have):
-        return print("fig3: runs missing")
-    fig, ax = plt.subplots(figsize=(6.2, 3.4))
-    b = base[0]
-    ax.plot(hist(b, "step"), hist(b, "test_acc"), color=MUTED, ls=(0, (4, 2)), lw=1.6, label="0 (baseline)")
-    for (wd, rs), color in zip(have, RAMP):
-        r = rs[0]
-        ax.plot(hist(r, "step"), hist(r, "test_acc"), color=color, label=f"{wd:g}")
-    logx(ax, 100, BUDGET)
-    acc_axis(ax)
-    ax.set_ylabel("test accuracy")
-    ax.set_title("Test accuracy over training, by weight decay")
-    ax.legend(title="weight decay", loc="upper left", title_fontsize=8.5)
+    """Experiment B: training fraction vs memorized and generalized step."""
+    values = sorted({r["config"]["train_frac"] for r in select(runs, wd=BASE_WD)})
+    if len(values) < 2:
+        return None
+    fig, ax = plt.subplots(figsize=(6.2, 3.6))
+    sweep_panel(ax, values, lambda v: select(runs, BASE_WD, v), "fraction of pairs used for training",
+                lambda v: f"{v:.0%}")
+    ax.set_title(f"Experiment B: amount of training data (weight decay {BASE_WD:g})")
     fig.tight_layout()
-    save(fig, "fig3_test_curves_by_weight_decay")
+    return fig
 
 
 # --------------------------------------------------------------------------- fig4
 def fig4(runs):
-    """Training-fraction sweep at weight decay 1."""
-    values = sorted({r["config"]["train_frac"] for r in select(runs, wd=1.0)})
-    if len(values) < 3:
-        return print("fig4: runs missing")
-    fig, ax = plt.subplots(figsize=(6.2, 3.6))
-    _sweep_panel(ax, runs, values, lambda v: select(runs, wd=1.0, frac=v),
-                 "share of all 9,409 pairs used for training", lambda v: f"{v:.0%}")
-    ax.set_title("Less training data, later generalization (weight decay 1)")
-    ax.legend(loc="lower left")
+    """Test accuracy and weight norm over training for several weight decays (seed 0)."""
+    wds = [wd for wd in sorted({r["config"]["weight_decay"] for r in select(runs, frac=BASE_FRAC)}) if wd > 0]
+    base = select(runs, 0.0, BASE_FRAC)
+    if not wds:
+        return None
+    if len(wds) > len(RAMP):                       # keep the plot readable: at most five weight decays
+        idx = np.linspace(0, len(wds) - 1, len(RAMP)).round().astype(int)
+        wds = [wds[i] for i in idx]
+    colors = RAMP[-len(wds):] if len(wds) < len(RAMP) else RAMP
+    fig, (top, bottom) = plt.subplots(2, 1, figsize=(6.4, 5.2), sharex=True)
+    lines = [(r, MUTED, (0, (4, 3)), "0 (baseline)") for r in base[:1]]
+    lines += [(select(runs, wd, BASE_FRAC)[0], c, "-", f"{wd:g}") for wd, c in zip(wds, colors)]
+    for run, color, ls, label in lines:
+        step = hist(run, "step")
+        top.plot(step, hist(run, "test_acc"), color=color, ls=ls, lw=1.6, label=label)
+        bottom.plot(step, hist(run, "weight_norm"), color=color, ls=ls, lw=1.6)
+        if run["t_test"]:
+            i = list(step).index(run["t_test"])
+            for ax, key in ((top, "test_acc"), (bottom, "weight_norm")):
+                ax.scatter([step[i]], [hist(run, key)[i]], s=22, facecolor=SURFACE, edgecolor=color, linewidth=1.3, zorder=4)
+    acc_axis(top)
+    top.set_ylabel("test accuracy")
+    top.set_title(f"Test accuracy and weight norm during training (seed 0, {BASE_FRAC:.0%} data)")
+    top.legend(title="weight decay", title_fontsize=8.5, loc="upper left")
+    bottom.set_yscale("log")
+    bottom.set_ylabel("L2 norm of all weights (log scale)")
+    logx(bottom)
+    bottom.text(0.99, 0.03, "circles: generalized step", transform=bottom.transAxes, ha="right", fontsize=7.5, color=INK2)
     fig.tight_layout()
-    save(fig, "fig4_train_fraction_sweep")
+    return fig
 
 
-# --------------------------------------------------------------------------- fig5
-def fig5(runs):
-    """What changes inside the model: accuracy, weight norm, Fourier concentration."""
-    rs = select(runs, wd=1.0, frac=0.5)
-    base = select(runs, wd=0.0, frac=0.5)
-    if not rs or not base:
-        return print("fig5: runs missing")
-    r, b = rs[0], base[0]
-    fig, axes = plt.subplots(3, 1, figsize=(6.2, 6.2), sharex=True)
-    step = hist(r, "step")
-    axes[0].plot(step, hist(r, "train_acc"), color=ORANGE, label="train accuracy")
-    axes[0].plot(step, hist(r, "test_acc"), color=BLUE, label="test accuracy")
-    acc_axis(axes[0])
-    axes[0].set_ylabel("accuracy")
-    axes[0].set_title("Weight decay 1: accuracy")
-    axes[0].legend(loc="center left")
-
-    for ax, key, ylabel, title in ((axes[1], "weight_norm", "L2 norm", "Weight norm"),
-                                   (axes[2], "fourier", "top-frequency share", "Fourier concentration of first-layer weights")):
-        ax.plot(hist(b, "step"), hist(b, key), color=MUTED, ls=(0, (4, 2)), lw=1.6, label="weight decay 0 (baseline)")
-        ax.plot(step, hist(r, key), color=BLUE, label="weight decay 1")
-        ax.set_ylabel(ylabel)
-        ax.set_title(title)
-        ax.legend(loc="upper left")
-    axes[1].set_yscale("log")
-    axes[1].set_ylabel("L2 norm (log scale)")
-    axes[2].set_ylim(0, 1)
-    for ax in axes:
-        for t in (r["t_train"], r["t_test"]):
-            if t:
-                ax.axvline(t, color=AXIS, lw=1)
-    if r["t_train"] and r["t_test"]:
-        axes[0].text(r["t_train"] * 1.08, 0.08, "memorized", fontsize=8, color=INK2)
-        axes[0].text(r["t_test"] * 1.08, 0.08, "generalized", fontsize=8, color=INK2)
-    logx(axes[2], 10, BUDGET)
-    fig.tight_layout()
-    save(fig, "fig5_inside_the_model")
-
-
-# --------------------------------------------------------------------------- fig6
-def fig6(runs):
-    """Is test accuracy explained by weight norm, or by Fourier concentration?"""
-    wanted = [0.1, 0.5, 1.0, 2.0, 10.0]
-    have = [(wd, select(runs, wd=wd, frac=0.5)) for wd in wanted]
-    if any(not rs for _, rs in have):
-        return print("fig6: runs missing")
-    fig, axes = plt.subplots(1, 2, figsize=(9, 3.4), sharey=True)
-    for (wd, rs), color in zip(have, RAMP):
-        for j, r in enumerate(rs):
-            keep = hist(r, "train_acc") >= 0.99          # only after memorization
-            for ax, key in ((axes[0], "weight_norm"), (axes[1], "fourier")):
-                ax.plot(hist(r, key)[keep], hist(r, "test_acc")[keep], color=color, lw=1.5,
-                        label=f"{wd:g}" if j == 0 else None)
-    acc_axis(axes[0])
-    axes[0].set_ylabel("test accuracy (after memorization)")
-    axes[0].set_xlabel("L2 norm of all weights")
-    axes[0].set_title("Weight norm does not predict test accuracy")
-    axes[1].set_xlabel("Fourier concentration of first-layer weights")
-    axes[1].set_title("Fourier concentration does (weight decay 10 is the exception)")
-    axes[1].legend(title="weight decay", loc="upper left", title_fontsize=8.5)
-    fig.tight_layout()
-    save(fig, "fig6_norm_vs_fourier")
-
-
-# --------------------------------------------------------------------------- fig7
-def fig7(runs):
-    """Fourier spectrum of each hidden neuron's input weights at several moments."""
-    snap = select(runs, "snapshot")
-    if not snap:
-        return print("fig7: runs missing")
-    r = snap[0]
-    data = np.load(RESULTS / "runs" / f"{r['name']}.npz")
-    steps = sorted(int(k.split("_")[1]) for k in data.files)
-    spectra = {}
-    for s in steps:
-        power = np.abs(np.fft.rfft(data[f"step_{s}"], axis=1))[:, 1:] ** 2
-        spectra[s] = power / power.sum(axis=1, keepdims=True)
-    last = spectra[steps[-1]]
-    order = np.lexsort((-last.max(axis=1), last.argmax(axis=1)))   # by dominant frequency
-    step_arr, test_arr = hist(r, "step"), hist(r, "test_acc")
-    fig, axes = plt.subplots(1, len(steps), figsize=(2.6 * len(steps), 3.6), sharey=True)
-    for ax, s in zip(axes, steps):
-        im = ax.imshow(spectra[s][order], aspect="auto", cmap=BLUES, vmin=0, vmax=1,
-                       extent=(0.5, spectra[s].shape[1] + 0.5, len(order), 0), interpolation="nearest")
-        acc = test_arr[np.argmin(np.abs(step_arr - s))]
-        ax.set_title(f"step {s:,}\ntest accuracy {acc:.0%}", fontsize=9)
-        ax.set_xlabel("frequency k")
-        ax.grid(False)
-    axes[0].set_ylabel("hidden neuron (sorted by final frequency)")
-    cbar = fig.colorbar(im, ax=axes, fraction=0.025, pad=0.02)
-    cbar.set_label("share of the neuron's power", color=INK2)
-    cbar.outline.set_edgecolor(AXIS)
-    save(fig, "fig7_fourier_snapshots")
-
-
-# --------------------------------------------------------------------------- fig8
-def fig8(runs):
-    """Switching weight decay off or on after the model has memorized."""
-    groups = (("always on", select(runs, wd=1.0, frac=0.5), BLUE),
-              ("switched off at step 1,000", select(runs, "wd_off_after"), ORANGE),
-              ("switched on at step 1,000", select(runs, "wd_on_after"), AQUA))
-    if any(not rs for _, rs, _ in groups):
-        return print("fig8: runs missing")
-    fig, ax = plt.subplots(figsize=(6.2, 3.5))
-    for label, rs, color in groups:
-        for j, r in enumerate(rs):
-            ax.plot(hist(r, "step"), hist(r, "test_acc"), color=color, lw=1.6, label=label if j == 0 else None)
-    ax.axvline(1000, color=MUTED, lw=0.8, ls=(0, (4, 3)))
-    ax.text(1000 * 0.93, 0.93, "switch", ha="right", fontsize=8, color=MUTED)
-    logx(ax, 100, 30_000)
-    acc_axis(ax)
-    ax.set_ylabel("test accuracy")
-    ax.set_title("Weight decay matters after memorization, not before")
-    ax.legend(title="weight decay 1 is ... (3 seeds each)", loc="upper left", title_fontsize=8.5)
-    fig.tight_layout()
-    save(fig, "fig8_switch_weight_decay")
-
-
-# --------------------------------------------------------------------------- fig9
-def fig9(runs):
-    """The baseline trained for 200k steps."""
-    long = select(runs, "long_baseline")
-    if not long:
-        return print("fig9: runs missing")
-    r = long[0]
-    fig, ax = plt.subplots(figsize=(6.2, 3.2))
-    ax.plot(hist(r, "step"), hist(r, "train_acc"), color=ORANGE, label="train accuracy")
-    ax.plot(hist(r, "step"), hist(r, "test_acc"), color=BLUE, label="test accuracy")
-    logx(ax, 10, r["final_step"])
-    acc_axis(ax)
-    ax.set_ylabel("accuracy")
-    ax.set_title(f"Baseline (weight decay 0) trained for {r['final_step']:,} steps")
-    ax.legend(loc="center left")
-    fig.tight_layout()
-    save(fig, "fig9_long_baseline")
-
-
-ALL = {f.__name__: f for f in (fig1, fig2, fig3, fig4, fig5, fig6, fig7, fig8, fig9)}
+FIGURES = {
+    "fig1": (fig1, "fig1_baseline_vs_weight_decay"),
+    "fig2": (fig2, "fig2_weight_decay_sweep"),
+    "fig3": (fig3, "fig3_train_fraction_sweep"),
+    "fig4": (fig4, "fig4_weight_norm"),
+}
 
 if __name__ == "__main__":
-    runs = load_runs()
-    for name in (sys.argv[1:] or ALL):
-        ALL[name](runs)
+    ap = argparse.ArgumentParser()
+    ap.add_argument("figures", nargs="*", default=list(FIGURES), help=f"any of {list(FIGURES)} (default: all)")
+    ap.add_argument("--results", default=str(DEFAULT_RESULTS), help="folder that holds runs/ (default: ../results)")
+    args = ap.parse_args()
+
+    results = Path(args.results)
+    runs = load_runs(results)
+    out_dir = results / "figures"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for key in args.figures:
+        draw, name = FIGURES[key]
+        fig = draw(runs)
+        if fig is None:
+            print(f"{key}: skipped, its runs are not there yet")
+            continue
+        fig.savefig(out_dir / f"{name}.png", dpi=200, bbox_inches="tight")
+        plt.close(fig)
+        print("saved", out_dir / f"{name}.png")

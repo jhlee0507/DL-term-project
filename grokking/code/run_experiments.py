@@ -1,104 +1,95 @@
-"""Run every experiment of the project and store one JSON file per run.
+"""Run the two experiments of the proposal and store one JSON file per run.
 
-    python run_experiments.py                 # everything (about 2 h on 4 CPU cores)
-    python run_experiments.py wd_sweep        # only one group
-    python run_experiments.py --workers 2
+    python run_experiments.py                       # experiments A and B (42 runs)
+    python run_experiments.py A                     # only experiment A (24 runs)
+    python run_experiments.py B --results /content/drive/MyDrive/grokking_results
 
-Runs that already have a result file are skipped, so the script can be
-stopped and restarted. Results go to ../results/runs/<name>.json.
+Experiment A: weight decay 0 (baseline), 0.1, 0.2, 0.5, 1, 2, 5, 10 with 50% training data
+Experiment B: training data 20, 30, 40, 50, 60, 70, 80% with weight decay 1
+Every condition is repeated with seeds 0, 1, 2; each run trains at most 60,000 steps.
+
+Runs that already have a result file are skipped, so the script can be stopped
+and started again (for example after a Colab disconnect) without losing work.
+Results go to <results>/runs/<name>.json; <results> defaults to ../results.
+
+On a GPU the runs are done one after another. On a CPU they are spread over
+all cores (change with --workers).
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from multiprocessing import Pool
 from pathlib import Path
 
-RESULTS = Path(__file__).resolve().parent.parent / "results" / "runs"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from grokking import Config, default_device, save_result, train_run  # noqa: E402
+
+DEFAULT_RESULTS = Path(__file__).resolve().parent.parent / "results"
 
 SEEDS = (0, 1, 2)
-BASE_FRAC = 0.5      # train fraction used when weight decay is varied
-BASE_WD = 1.0        # weight decay used when the train fraction is varied
+MAX_STEPS = 60_000
+BASE_FRAC = 0.5      # training fraction used when weight decay is varied (experiment A)
+BASE_WD = 1.0        # weight decay used when the training fraction is varied (experiment B)
 WD_VALUES = (0.0, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0)
 FRAC_VALUES = (0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8)
-SWITCH_STEP = 1000   # weight decay is switched on/off here (after memorization)
 
 
-def run_name(wd, frac, seed, tag=""):
-    return f"wd{wd:g}_frac{frac:g}_seed{seed}{tag}"
+def run_name(wd: float, frac: float, seed: int) -> str:
+    return f"wd{wd:g}_frac{frac:g}_seed{seed}"
 
 
-def build_groups() -> dict[str, list[tuple[str, dict]]]:
-    """Each entry is (file name, keyword arguments for grokking.Config)."""
-    groups = {}
-
-    # Experiment A: vary weight decay, everything else fixed. wd = 0 is the baseline.
-    groups["wd_sweep"] = [
-        (run_name(wd, BASE_FRAC, s), dict(weight_decay=wd, train_frac=BASE_FRAC, seed=s, max_steps=60_000))
-        for s in SEEDS for wd in WD_VALUES
-    ]
-
-    # Experiment B: vary the amount of training data, weight decay fixed.
-    groups["frac_sweep"] = [
-        (run_name(BASE_WD, f, s), dict(weight_decay=BASE_WD, train_frac=f, seed=s, max_steps=60_000))
-        for s in SEEDS for f in FRAC_VALUES
-    ]
-
-    # Experiment C: switch weight decay on or off after the model has memorized.
-    groups["switch"] = []
-    for s in SEEDS:
-        groups["switch"].append((run_name(BASE_WD, BASE_FRAC, s, f"_offafter{SWITCH_STEP}"),
-                                 dict(weight_decay=BASE_WD, train_frac=BASE_FRAC, seed=s, max_steps=30_000,
-                                      decay_until_step=SWITCH_STEP)))
-        groups["switch"].append((run_name(BASE_WD, BASE_FRAC, s, f"_onafter{SWITCH_STEP}"),
-                                 dict(weight_decay=BASE_WD, train_frac=BASE_FRAC, seed=s, max_steps=30_000,
-                                      decay_from_step=SWITCH_STEP)))
-
-    # One run that also saves the first-layer weights, for the Fourier pictures.
-    groups["snapshot"] = [
-        (run_name(BASE_WD, BASE_FRAC, 0, "_snapshot"),
-         dict(weight_decay=BASE_WD, train_frac=BASE_FRAC, seed=0, max_steps=60_000,
-              extra_frac=1.0, snapshot_steps=(0, 400, 2000)))
-    ]
-
-    # The baseline trained much longer: does it ever generalize without weight decay?
-    groups["long_baseline"] = [
-        (run_name(0.0, BASE_FRAC, 0, "_long"),
-         dict(weight_decay=0.0, train_frac=BASE_FRAC, seed=0, max_steps=150_000))
-    ]
-    return groups
+def build_experiments() -> dict[str, list[tuple[str, Config]]]:
+    return {
+        "A": [(run_name(wd, BASE_FRAC, s), Config(weight_decay=wd, train_frac=BASE_FRAC, seed=s, max_steps=MAX_STEPS))
+              for s in SEEDS for wd in WD_VALUES],
+        "B": [(run_name(BASE_WD, f, s), Config(weight_decay=BASE_WD, train_frac=f, seed=s, max_steps=MAX_STEPS))
+              for s in SEEDS for f in FRAC_VALUES],
+    }
 
 
 def work(job):
-    name, kwargs = job
+    """Train one run unless its file already exists. Returns a one-line message."""
+    name, cfg, out_dir, device = job
     import torch
-    from grokking import Config, save_result, train_run
 
-    torch.set_num_threads(1)
-    out = RESULTS / f"{name}.json"
+    if device == "cpu":
+        torch.set_num_threads(1)
+    out = out_dir / f"{name}.json"
     if out.exists():
-        return name, "skipped"
-    res = train_run(Config(**kwargs))
+        return name, "skipped (file exists)"
+    res = train_run(cfg, device=device)
     save_result(res, out)
-    return name, f"t_train={res['t_train']} t_test={res['t_test']} final_test={res['final_test_acc']:.3f} ({res['seconds']}s)"
+    return name, (f"memorized {res['t_train']}  generalized {res['t_test']}  "
+                  f"final test acc {res['final_test_acc']:.3f}  ({res['seconds']} s)")
 
 
 if __name__ == "__main__":
-    groups = build_groups()
+    experiments = build_experiments()
     ap = argparse.ArgumentParser()
-    ap.add_argument("groups", nargs="*", default=list(groups), help=f"any of {list(groups)}")
-    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("experiments", nargs="*", default=list(experiments), help="A, B or both (default)")
+    ap.add_argument("--results", default=str(DEFAULT_RESULTS), help="folder for the results (default: ../results)")
+    ap.add_argument("--device", default=None, help="cuda or cpu (default: cuda if available)")
+    ap.add_argument("--workers", type=int, default=os.cpu_count() or 1, help="parallel runs on a CPU")
     args = ap.parse_args()
 
+    device = args.device or default_device()
+    out_dir = Path(args.results) / "runs"
     jobs, seen = [], set()
-    for g in args.groups:
-        for name, kwargs in groups[g]:
-            if name not in seen:          # wd=1, frac=0.5 appears in two groups
+    for e in args.experiments:
+        for name, cfg in experiments[e]:
+            if name not in seen:          # wd 1 with 50% data is in both A and B; train it once
                 seen.add(name)
-                jobs.append((name, kwargs))
-    print(f"{len(jobs)} runs", flush=True)
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    with Pool(args.workers) as pool:
-        for i, (name, msg) in enumerate(pool.imap_unordered(work, jobs), 1):
+                jobs.append((name, cfg, out_dir, device))
+    print(f"{len(jobs)} runs on {device}, results in {out_dir}", flush=True)
+
+    if device == "cpu" and args.workers > 1:
+        with Pool(args.workers) as pool:
+            for i, (name, msg) in enumerate(pool.imap_unordered(work, jobs), 1):
+                print(f"[{i}/{len(jobs)}] {name}: {msg}", flush=True)
+    else:
+        for i, job in enumerate(jobs, 1):
+            name, msg = work(job)
             print(f"[{i}/{len(jobs)}] {name}: {msg}", flush=True)

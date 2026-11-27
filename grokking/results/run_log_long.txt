@@ -1,2 +1,0 @@
-1 runs
-[1/1] wd0_frac0.5_seed0_long: t_train=330 t_test=None final_test=0.209 (4634.8s)
