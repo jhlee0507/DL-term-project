@@ -76,10 +76,12 @@ def fig1(runs):
         logx(ax)
         acc_axis(ax)
         ax.set_title(f"{title} (seed {run['config']['seed']}, {BASE_FRAC:.0%} data)")
-        for t, label in ((run["t_train"], "memorized"), (run["t_test"], "generalized")):
+        # memorized label to the left of its line, generalized label to the right, so they never overlap
+        for t, label, side in ((run["t_train"], "memorized", "right"), (run["t_test"], "generalized", "left")):
             if t:
                 ax.axvline(t, color=MUTED, lw=0.8, ls=(0, (4, 3)))
-                ax.text(t * 1.08, 0.04, f"{label}\nstep {t:,}", fontsize=7.5, color=INK2, va="bottom")
+                ax.text(t / 1.08 if side == "right" else t * 1.08, 0.04, f"{label}\nstep {t:,}",
+                        fontsize=7.5, color=INK2, va="bottom", ha=side)
     axes[0].set_ylabel("accuracy")
     axes[0].legend(loc="center left")
     fig.tight_layout()
@@ -107,7 +109,6 @@ def sweep_panel(ax, values, getter, xlabel, fmt):
         ax.plot(med_x, med_y, color=color, label=label, zorder=2)
     ax.axhline(BUDGET, color=MUTED, lw=0.8, ls=(0, (4, 3)))
     ax.text(-0.4, BUDGET * 0.8, "step limit 60,000", fontsize=7.5, color=MUTED, va="top")
-    ax.text(-0.4, BUDGET * 1.6, "not reached ▲", fontsize=7.5, color=INK2, va="center")
     ax.set_yscale("log")
     ax.set_ylim(50, BUDGET * 4)
     ax.set_xticks(range(len(values)))
@@ -115,7 +116,9 @@ def sweep_panel(ax, values, getter, xlabel, fmt):
     ax.set_xlabel(xlabel)
     ax.set_ylabel("training step (log scale)")
     ax.grid(axis="x", visible=False)
-    ax.legend(loc="lower right")
+    ax.scatter([], [], s=40, facecolor=SURFACE, edgecolor=INK2, linewidth=1.5, marker="^",
+               label="not reached (count = seeds)")
+    ax.legend(loc="best")
 
 
 def fig2(runs):
