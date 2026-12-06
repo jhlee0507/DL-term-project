@@ -25,6 +25,18 @@ grokking/
     analyze.py           조건별 표 (summary_runs.csv, summary_conditions.csv)
     plots.py             그래프 4개 (fig1~fig4)
     requirements.txt
+  results/               Colab(T4 GPU)에서 실행한 실험 A, B 결과 42회
+    runs/                학습 1회당 JSON 1개 (설정, 측정값, 학습 곡선)
+    summary_runs.csv     학습별 요약
+    summary_conditions.csv  조건별 요약 (seed 3개 합산)
+    figures/             fig1~fig4
+  report/
+    최종보고서.docx      최종 보고서 (회색 [작성: …] 칸은 직접 작성)
+    build_report.js      보고서를 만드는 스크립트
+    harness.png          실험 하네스 구조도 (부록 A)
+  poster/
+    포스터.pptx          포스터 1장 (16:9)
+    build_poster.js      포스터를 만드는 스크립트
 ```
 
 ## Colab에서 실행
@@ -56,3 +68,15 @@ python analyze.py --results 결과폴더 && python plots.py --results 결과폴�
 ```
 
 `--results`를 생략하면 `grokking/results/`에 저장한다. GPU가 있으면 학습을 하나씩 차례로, 없으면 CPU 코어 수만큼 동시에 돌린다.
+
+## 보고서와 포스터 다시 만들기
+
+`report/`, `poster/` 폴더 안에서 실행한다 (Node.js와 npm 패키지 `docx`, `pptxgenjs` 필요). 다시 만들면 직접 고친 내용이 덮어써지므로, 내용을 고친 뒤에는 Word·PowerPoint 파일을 직접 편집한다.
+
+```bash
+cd grokking/report && node build_report.js
+```
+
+```bash
+cd grokking/poster && node build_poster.js
+```
