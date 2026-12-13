@@ -87,7 +87,12 @@ T('데이터 30% → 80%: 일반화 21,700 → 910스텝 · 20%는 3개 seed 모
 
 card(RX, 5.1, RW, 1.9, 'card-conclusion');
 head(RX + 0.2, 5.22, RW - 0.4, '결론');
-T('[작성: 질문 1, 2에 대한 답과 배운 것을 2~3줄로]', { x: RX + 0.2, y: 5.6, w: RW - 0.4, h: 1.3, fontSize: 12, color: HINT });
+T([
+  { text: '질문 1. ', options: { bold: true } },
+  { text: 'decay 2에서 5로 높이자 지연이 3,610스텝에서 6,040스텝으로 늘었다. weight를 너무 강하게 줄이면 학습 데이터에 맞추는 과정부터 느려질 수 있다.', options: { breakLine: true } },
+  { text: '질문 2. ', options: { bold: true } },
+  { text: '여기에 한 줄 입력', options: { color: HINT } },
+], { x: RX + 0.2, y: 5.58, w: RW - 0.4, h: 1.35, fontSize: 11.5, paraSpaceAfter: 4 });
 
 pres.writeFile({ fileName: '포스터.pptx' }).then(() => {
   // drop ZIP folder entries: some cloud services refuse files that have them
