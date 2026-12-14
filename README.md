@@ -35,8 +35,7 @@ grokking/
     build_report.js      보고서를 만드는 스크립트
     harness.png          실험 하네스 구조도 (부록 A)
   poster/
-    포스터.pptx          포스터 1장 (16:9)
-    build_poster.js      포스터를 만드는 스크립트
+    포스터.pptx          제출한 포스터 (A4 한 장)
 ```
 
 ## Colab에서 실행
@@ -69,14 +68,10 @@ python analyze.py --results 결과폴더 && python plots.py --results 결과폴�
 
 `--results`를 생략하면 `grokking/results/`에 저장한다. GPU가 있으면 학습을 하나씩 차례로, 없으면 CPU 코어 수만큼 동시에 돌린다.
 
-## 보고서와 포스터 다시 만들기
+## 보고서 다시 만들기
 
-`report/`, `poster/` 폴더 안에서 실행한다 (Node.js와 npm 패키지 `docx`, `pptxgenjs` 필요). 다시 만들면 직접 고친 내용이 덮어써지므로, 내용을 고친 뒤에는 Word·PowerPoint 파일을 직접 편집한다.
+`report/` 폴더 안에서 실행한다 (Node.js와 npm 패키지 `docx` 필요). 다시 만들면 직접 고친 내용이 덮어써지므로, 내용을 고친 뒤에는 Word 파일을 직접 편집한다.
 
 ```bash
 cd grokking/report && node build_report.js
-```
-
-```bash
-cd grokking/poster && node build_poster.js
 ```
