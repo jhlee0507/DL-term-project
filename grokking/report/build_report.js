@@ -1,5 +1,5 @@
 // Final report (Word, A4).  Run from this folder:  NODE_PATH=$(npm root -g) node build_report.js
-// Figures are read from ../results/figures and harness.png. Gray [ ] marks text the author still has to write.
+// Figures are read from ../results/figures and harness.png. 
 const fs = require('fs');
 const {
   Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, BorderStyle,
@@ -79,7 +79,7 @@ const header = [
 const intro = [
   h1('1. 서론'),
   p('훈련 데이터를 외운 뒤 한참 지나서야 처음 보는 문제의 정답률이 오르는 현상을 grokking이라 한다 [1].'),
-  hint('작성: 이 현상이 왜 궁금했는지. 수업에서 배운 과적합·조기 종료와 어떻게 다른지 연결하면 좋음'),
+  p('보통 train 정확도는 높은데 test 정확도가 낮으면 과적합으로 보고 학습을 일찍 멈춘다(조기 종료). grokking은 바로 그 시점 이후에 일반화가 일어나므로, 조기 종료를 했다면 볼 수 없는 현상이다. 그렇다면 얼마나 더 기다려야 하는지, 그 시간을 무엇이 줄이는지가 이 프로젝트의 관심사다.'),
   p('이 프로젝트에서 답하려는 질문은 다음 두 가지다.', { after: 40 }),
   p('**질문 1.** weight decay를 키우면 지연은 얼마나 줄어드는가? weight decay가 없으면 generalization은 일어나지 않는가?', { bullet: true, after: 30 }),
   p('**질문 2.** 학습 데이터 비율을 줄이면 지연은 어떻게 변하는가? generalization이 일어나지 않는 최소 비율이 있는가?', { bullet: true, after: 80 }),
@@ -88,8 +88,8 @@ const intro = [
 // ---------------------------------------------------------------- 2. related
 const related = [
   h1('2. 관련 자료'),
-  hint('작성: 참고 자료 [1]~[3]이 각각 무엇을 했는지 한두 문장씩. [1]은 직접 읽고 쓸 것'),
-  hint('작성: 참고 자료와 내 실험이 어떻게 다른지 (모델: Transformer vs 2층 MLP, 바꾼 조건, 측정한 값 등)'),
+  p('Power 외 [1]는 grokking을 처음 보고한 논문이다. 2층 Transformer에 97로 나눈 나머지를 구하는 연산 등을 학습시켰고, 데이터가 적을수록 일반화가 늦어지며 비교한 방법 중 weight decay가 데이터 효율을 가장 크게 높인다고 보고했다. Gromov [2]는 2층 MLP에서도 grokking이 일어남을 보였다. 기본 설정은 full-batch 경사하강법과 MSE 손실이고, 정규화 없이도 grokking이 일어나지만 정규화를 쓰면 더 빨라진다고 했다. Nanda 외 [3]는 모듈러 덧셈을 배운 Transformer의 내부를 분석해, grokking이 갑작스러운 변화가 아니라 암기, 회로 형성, 정리의 세 단계로 이어지는 점진적 과정이라고 설명했다.'),
+  p('이 실험은 [1]의 과제와 97을 가져오되 모델을 [2]처럼 2층 MLP로 바꿨다. [2]와는 손실(cross-entropy)과 옵티마이저(AdamW)가 다르다. 또 weight decay를 쓰는지 여부만 보지 않고 크기를 8단계로 나눠, 지연이 어떻게 변하는지 숫자로 쟀다. [3]과 달리 모델 내부 구조는 분석하지 않고 L2 norm만 기록했다.'),
 ];
 
 // ---------------------------------------------------------------- 3. data
@@ -152,12 +152,12 @@ const resHead = (first) => [first, 'memorized', 'generalized', '지연', '미도
 const experiments = [
   h1('5. 실험 및 분석'),
   h2('5.1 기준 모델과 weight decay 1의 비교'),
-  ...figure('../results/figures/fig1_baseline_vs_weight_decay.png', 1783, 617, 16.2,
+  ...figure('../results/figures/fig1_baseline_vs_weight_decay.png', 1783, 617, 14.5,
     '**그림 1.** 데이터 50%, seed 0. 왼쪽은 기준 모델(weight decay 0), 오른쪽은 weight decay 1. 주황은 train 정확도, 파랑은 test 정확도, 점선은 memorized·generalized 시점. 가로축은 로그 스케일.'),
-  hint('작성: 두 모델이 언제 학습 데이터를 다 외우는지, 그 뒤 test 정확도가 어떻게 되는지'),
+  p('두 모델 모두 400스텝 안에 학습 데이터를 외웠고(기준 모델 330스텝, weight decay 1은 370스텝), 이때 test 정확도는 둘 다 0%였다. 차이는 그 뒤에 생긴다. weight decay 1은 1,000스텝 무렵부터 test 정확도가 올라 6,500스텝에 99%를 넘었다. 기준 모델은 60,000스텝에도 21%였다. 외우는 데는 weight decay가 필요 없지만, 이 설정에서 60,000스텝 안에 일반화하는 데는 필요했다.'),
 
   h2('5.2 실험 A: weight decay'),
-  ...figure('../results/figures/fig2_weight_decay_sweep.png', 1222, 701, 11.5,
+  ...figure('../results/figures/fig2_weight_decay_sweep.png', 1222, 701, 9.8,
     '**그림 2.** weight decay별 memorized 시점(주황)과 generalized 시점(파랑). 점은 seed 하나, 선은 seed 3개의 중앙값, ▲는 60,000스텝 안에 도달하지 못한 seed 수.'),
   table(resW, [resHead('weight decay'), ...A_ROWS], { center: true, size: 16, line: 235 }),
   tcap('**표 2.** 실험 A (데이터 50%). 스텝 수는 seed 3개의 중앙값, 미도달은 60,000스텝 안에 test 99%에 못 미친 seed 수(3개 중), test 정확도는 학습 종료 시 평균. –는 도달한 seed가 없음.'),
@@ -170,14 +170,14 @@ const experiments = [
   table(resW, [resHead('데이터 비율 (train 수)'), ...B_ROWS], { center: true, size: 16, line: 235 }),
   tcap('**표 3.** 실험 B (weight decay 1). 표기는 표 2와 같다.'),
   p('학습 비율을 30%에서 80%로 높이자 일반화가 20,790스텝 빨라졌다. 암기 시점은 둘 다 같았다. 계수를 1로 고정하고 학습 비율을 30%에서 80%로 높이자 지연이 약 97% 줄었다. 학습 비율이 20%일 때는 세 번 모두 6만 스텝 안에 일반화하지 못했다.'),
-  hint('작성: 데이터가 많을수록 왜 일반화가 빨라지는지, 일반화가 일어나는 최소 비율에 대해 알 수 있는 것'),
+  p('데이터를 10%p 늘릴 때마다 지연은 대략 절반이 되었지만 memorized 시점은 240~370스텝으로 거의 그대로였다. 데이터 양은 외우는 속도가 아니라 외운 뒤 일반화로 넘어가는 속도를 바꾼 것이다. 외울 예시가 많을수록 하나씩 외우는 방식은 부담이 커지는 반면 덧셈 규칙은 그대로이므로, 규칙을 배우는 쪽이 더 빨리 유리해지는 것으로 추측한다. 일반화에 필요한 최소 비율은 60,000스텝 기준으로 20%와 30% 사이에 있다.'),
 
   h2('5.4 가중치 L2 norm의 변화'),
   ...figure('../results/figures/fig4_weight_norm.png', 1263, 1018, 11.0,
     '**그림 4.** 학습 중 test 정확도(위)와 가중치 전체의 L2 norm(아래), 데이터 50%, seed 0. 색은 weight decay, 점선은 기준 모델, 동그라미는 generalized 시점. 가로축은 로그 스케일.'),
   p('참고 수치: weight decay 1에서 L2 norm은 memorized 시점 평균 93, generalized 시점 평균 105(seed 3개). 기준 모델은 60,000스텝에 평균 1,140.', { size: 17, color: INK2, line: 250 }),
   p('학습 비율 50%, weight decay 1에서 일반화할 때 가중치의 L2 노름이 줄어들 것으로 예상했다. 실제 평균은 암기 시점의 약 93에서 일반화 시점의 약 105로 늘었다.'),
-  hint('작성: norm이 예상과 달리 줄지 않은 이유에 대한 생각'),
+  p('다만 두 시점 사이의 변화는 단순한 증가가 아니다. seed 3개 모두 norm은 외운 뒤에도 계속 커져 700스텝 무렵 약 109까지 올랐고, test 정확도가 0%대에서 80%대로 오르는 동안 약 101로 줄었다가 다시 조금 늘었다. train 정확도가 99%에 닿은 순간에는 norm이 아직 커지는 중이었기 때문에, 두 시점만 비교하면 늘어난 것으로 나온다. 따라서 일반화가 진행되는 구간에 약간의 감소는 있었지만 그 폭은 7% 정도다. 더 큰 차이는 기준 모델과의 비교에 있다. weight decay가 없으면 norm이 1,140까지 커졌고, 있으면 100 근처에 머문 채 일반화가 일어났다.'),
 
   h2('5.5 실험 전 가설과 결과 비교'),
   p('실험 전에 세운 가설과 실제 결과를 비교하면 표 4와 같다.', { after: 60, keepNext: true }),
@@ -193,13 +193,12 @@ const experiments = [
   h2('5.6 실패 사례와 그 이유'),
   table([2400, 3200, CW - 5600], [
     ['실패한 조건', '결과', '이유 (추측)'],
-    ['weight decay 0 (기준)', '3개 seed 모두 60,000스텝 안에 미도달, 종료 시 test 22.3%', '[작성]'],
-    ['weight decay 10', 'memorized 시점 13,900스텝, 종료 시 test 88.0%', 'weight를 너무 강하게 줄이면 학습 데이터에 맞추는 과정부터 느려질 수 있다.'],
-    ['데이터 20%', '3개 seed 모두 미도달, 종료 시 test 3.5%', '[작성]'],
-    ['[예상과 달랐던 것이 더 있으면 추가]', '', ''],
+    ['weight decay 0 (기준)', '3개 seed 모두 60,000스텝 안에 미도달, 종료 시 test 22.3%', 'train 손실은 0에 가까운데 norm은 계속 커지고 test 손실은 10을 넘었다. 외운 답의 확신만 키우는 쪽으로 학습이 흐른 것으로 보인다.'],
+    ['weight decay 10', 'memorized 시점 13,900스텝, 종료 시 test 88.0%', 'weight를 너무 강하게 줄이면 학습 데이터에 맞추는 과정부터 느려질 수 있다. norm이 약 25에 묶여, train 정확도가 99%를 넘은 뒤에도 train 손실이 3.9에 머물렀다(무작위로 찍을 때 4.6).'],
+    ['데이터 20%', '3개 seed 모두 미도달, 종료 시 test 3.5%', '예시가 1,882개뿐이라 외우는 부담이 작고 규칙을 정할 단서도 부족한 것으로 보인다. 다만 test 손실은 10,000스텝 이후 줄고 있어 더 늦게 일반화될 수도 있다.'],
   ], { line: 250 }),
   gap(),
-  hint('작성: 한계. 예: "미도달"은 60,000스텝 안에서의 결과라 더 오래 학습하면 될 수도 있음, 모델 하나·학습률 하나에서만 실험함 등'),
+  p('**한계.** 모델, 학습률, 손실 함수, 나누는 수(97)를 하나씩만 썼고 seed도 3개다. 미도달은 60,000스텝 안에서의 결과이며, 기준 모델의 test 정확도는 끝까지 천천히 오르고 있었으므로 일반화가 불가능하다는 뜻은 아니다. 또 모델 내부를 분석하지 않았으므로 위의 이유는 측정한 수치에 근거한 추측이다.'),
 ];
 
 // ---------------------------------------------------------------- 6. conclusion
@@ -207,10 +206,10 @@ const conclusion = [
   h1('6. 결론'),
   p('**배운 것.**', { after: 20 }),
   p('학습 비율이 50%일 때 가중치 감쇠 계수 2에서 지연이 가장 짧았다. 계수를 1로 고정하고 학습 비율을 30%에서 80%로 높이자 지연이 약 97% 줄었다.'),
-  hint('작성: 이 프로젝트에서 새로 알게 된 것'),
+  p('weight decay는 클수록 좋은 것이 아니라 알맞은 크기가 있었다. 너무 작으면 외운 상태에 오래 머물고, 너무 크면 외우는 것부터 어려워졌다. 또 train 정확도가 100%가 되었다고 학습이 끝난 것은 아니었다. 같은 100%라도 test 정확도는 0%일 수도 99%일 수도 있었고, 그 차이를 만든 것은 weight decay, 데이터 양, 그리고 학습을 계속한 시간이었다.'),
   p('**다음에 해볼 것.**', { after: 20 }),
   p('이 실험은 손실 함수로 cross-entropy만 썼다. 교수님께서 MSE를 쓰면 실험 결과가 다를 것이라고 하셨으므로, 손실 함수를 MSE로 바꿔 비교해 본다.'),
-  hint('작성: 시간이 더 있으면 해보고 싶은 실험 (예: 실패 조건을 더 오래 학습, 다른 학습률, Transformer 등)'),
+  p('미도달 조건(weight decay 0과 10, 데이터 20%)을 더 오래 학습해 불가능한 것인지 늦을 뿐인지 확인한다. 데이터 비율을 바꿔도 가장 좋은 weight decay가 2인지도 확인한다.'),
 ];
 
 // ---------------------------------------------------------------- references
@@ -230,6 +229,7 @@ const appendix = [
     ['쓴 곳', '사용 내용'],
     ['코드 작성', '학습, 실험 실행, 표와 그래프 생성 코드(grokking/code)와 Colab 노트북 작성'],
     ['포스터 작성', '포스터 작성, 문구와 배치 수정'],
+    ['보고서 분석과 결론 작성', '1절의 동기, 2절 관련 자료, 5.1절, 5.3절과 5.4절의 해석, 5.6절의 이유와 한계, 6절의 배운 것과 다음에 해볼 것 작성'],
     ['보고서 다듬기', '보고서 틀과 서식, 표와 그림 배치 및 설명, 문장 다듬기'],
   ], { boldFirst: true }),
   gap(),
@@ -237,7 +237,8 @@ const appendix = [
   p('"이 repository에 test 폴더를 만들고 그 내부에서 너가 직접 이 텀프로젝트 6주차까지의 과정을 전부 다 진행해라. 주제 선정부터 최종보고서, 코드까지. …" (처음 코드가 만들어진 요청. 이때 만든 시험 진행본은 이후 삭제했다.)', { prompt: true, size: 17, line: 250, after: 40 }),
   p('"전부 수정해." (코드: GPU 사용, Google Drive 저장, 제안서에 맞춘 실험 정리, Colab 노트북 추가)', { prompt: true, size: 17, line: 250, after: 40 }),
   p('"너가 이거 수정해서 ppt 보내줘봐" (포스터: 문구와 배치 수정)', { prompt: true, size: 17, line: 250, after: 40 }),
-  p('"최종 보고서 틀 만들어줘" (보고서: 틀과 서식)', { prompt: true, size: 17, line: 250, after: 80 }),
+  p('"최종 보고서 틀 만들어줘" (보고서: 틀과 서식)', { prompt: true, size: 17, line: 250, after: 40 }),
+  p('"보고서 분석과 결론 칸을 너가 채우고 AI 사용기록에 이것까지 추가로 적어라" (보고서: 분석과 결론 작성)', { prompt: true, size: 17, line: 250, after: 80 }),
   p('**실험 하네스 구조**', { after: 30, keepNext: true }),
   ...figure('harness.png', 1528, 794, 15.5,
     '**그림 A1.** 실험을 실행하고 결과를 모으는 구조. 파란 상자는 학습을 실행하는 코드, 주황 상자는 결과 저장과 집계. Colab 노트북이 run_experiments.py를 부르고, run_experiments.py가 조건마다 grokking.py의 학습 1회를 실행해 결과를 Google Drive에 JSON으로 저장한다. analyze.py와 plots.py가 이 파일들을 읽어 표와 그래프를 만든다.'),

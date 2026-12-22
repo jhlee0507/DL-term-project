@@ -31,7 +31,7 @@ grokking/
     summary_conditions.csv  조건별 요약 (seed 3개 합산)
     figures/             fig1~fig4
   report/
-    최종보고서.docx      최종 보고서 (회색 [작성: …] 칸은 직접 작성)
+    최종보고서.docx      최종 보고서
     build_report.js      보고서를 만드는 스크립트
     harness.png          실험 하네스 구조도 (부록 A)
   poster/
